@@ -62,14 +62,8 @@ static TEE_Result cdsp_fw_start(struct qcom_pas_data *data)
 	return dsp_fw_start(data, &regs);
 }
 
-static TEE_Result cdsp_fw_shutdown(struct qcom_pas_data *data __unused)
-{
-	return TEE_ERROR_NOT_IMPLEMENTED;
-}
-
 const struct qcom_pas_ops cdsp_ops = {
 	.fw_start = cdsp_fw_start,
-	.fw_shutdown = cdsp_fw_shutdown,
 	.devmem = turing_mem_res,
 	.devmem_num = ARRAY_SIZE(turing_mem_res),
 };
