@@ -62,9 +62,9 @@ static TEE_Result cdsp_fw_start(struct qcom_pas_data *data)
 	return dsp_fw_start(data, &regs);
 }
 
-static TEE_Result cdsp_fw_shutdown(struct qcom_pas_data *data __unused)
+static TEE_Result cdsp_fw_shutdown(struct qcom_pas_data *data)
 {
-	return TEE_ERROR_NOT_IMPLEMENTED;
+	return qcom_clock_pas_reset(data->clk_group);
 }
 
 const struct qcom_pas_ops cdsp_ops = {
