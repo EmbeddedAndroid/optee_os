@@ -6,7 +6,10 @@
 
 #include <drivers/clk.h>
 #include <drivers/clk_qcom.h>
+#include <drivers/qcom/clk/clk_pas.h>
+#include <drivers/qcom_qdsp6ss.h>
 #include <io.h>
+#include <kernel/delay.h>
 #include <malloc.h>
 #include <mm/core_memprot.h>
 #include <mm/core_mmu.h>
@@ -15,6 +18,10 @@
 #include <trace.h>
 
 #include "clock_group.h"
+
+register_phys_mem(MEM_AREA_IO_NSEC, AOSS_CC_BASE, AOSS_CC_SIZE);
+register_phys_mem(MEM_AREA_IO_NSEC, RPMH_PDC_GLOBAL_BASE, RPMH_PDC_GLOBAL_SIZE);
+register_phys_mem(MEM_AREA_IO_NSEC, TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
 
 static inline bool vapss_gdscr_pwr_on(uint32_t val)
 {
@@ -126,10 +133,72 @@ TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group __unused)
 	return TEE_SUCCESS;
 }
 
-TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group __unused)
+/*
+ * Halt the bus master ports of a powered QDSP6 that is not idle, so that a
+ * subsystem restart does not cut off its transactions; @halt is the TCSR
+ * halt block of the subsystem. The restart goes ahead without the ack.
+ */
+static void halt_q6_master(vaddr_t halt, uint32_t pwr_on)
 {
-	/* The PTA fw_start path brings the DSP up from a known state. */
+	if (!(io_read32(halt + pwr_on) & Q6_HALT_BIT) ||
+	    (io_read32(halt + TCSR_MASTER_IDLE) & Q6_HALT_BIT))
+		return;
+
+	if (qcom_q6_halt(halt + TCSR_HALTREQ, halt + TCSR_HALTACK))
+		EMSG("QDSP6 halt not acknowledged");
+}
+
+/*
+ * Put LPASS through a subsystem restart (AOSS_CC_LPASS_RESTART and the audio
+ * PDC sync reset), so that a stopped or crashed ADSP boots again from reset.
+ */
+static TEE_Result lpass_reset_processor(void)
+{
+	vaddr_t gcc_base = QCOM_IO_VA(GCC_BASE, GCC_SIZE);
+	vaddr_t lpass_base = QCOM_IO_VA(LPASS_BASE, LPASS_SIZE);
+	vaddr_t aoss_cc = QCOM_IO_VA(AOSS_CC_BASE, AOSS_CC_SIZE);
+	vaddr_t pdc = QCOM_IO_VA(RPMH_PDC_GLOBAL_BASE, RPMH_PDC_GLOBAL_SIZE);
+	vaddr_t tcsr = QCOM_IO_VA(TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!gcc_base || !lpass_base || !aoss_cc || !pdc || !tcsr)
+		return TEE_ERROR_GENERIC;
+
+	/* The QDSP6SS registers are reachable only with this branch on */
+	res = qcom_clock_enable_cbc(gcc_base + GCC_CFG_NOC_LPASS_CLK);
+	if (res)
+		return res;
+
+	/* Reset the retention flops with the core */
+	io_setbits32(lpass_base + LPASS_QDSP6SS_OFFSET + QDSP6SS_RET_CFG,
+		     QDSP6SS_RET_CFG_RET_ARES_ENA);
+
+	halt_q6_master(tcsr + TCSR_LPASS_HALT, TCSR_LPASS_PWR_ON);
+
+	io_setbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_AUDIO_BIT);
+	io_setbits32(aoss_cc + AOSS_CC_LPASS_RESTART, AOSS_CC_SS_RESTART_BIT);
+	dsb();
+	udelay(200);
+
+	io_clrbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_AUDIO_BIT);
+	io_clrbits32(aoss_cc + AOSS_CC_LPASS_RESTART, AOSS_CC_SS_RESTART_BIT);
+	dsb();
+	udelay(200);
+
+	io_clrbits32(tcsr + TCSR_LPASS_HALT + TCSR_HALTREQ, Q6_HALT_BIT);
+	mdelay(10);
+
 	return TEE_SUCCESS;
+}
+
+TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
+{
+	switch (group) {
+	case QCOM_CLKS_LPASS:
+		return lpass_reset_processor();
+	default:
+		return TEE_ERROR_NOT_SUPPORTED;
+	}
 }
 
 TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
