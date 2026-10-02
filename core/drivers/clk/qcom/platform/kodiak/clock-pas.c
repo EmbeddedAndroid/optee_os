@@ -191,11 +191,62 @@ static TEE_Result lpass_reset_processor(void)
 	return TEE_SUCCESS;
 }
 
+/*
+ * Put the Turing subsystem through a restart (AOSS_CC_COMPUTESS_RESTART and
+ * the compute PDC sync reset), so that a stopped or crashed CDSP boots again
+ * from reset.
+ */
+static TEE_Result cdsp_reset_processor(void)
+{
+	vaddr_t gcc_base = QCOM_IO_VA(GCC_BASE, GCC_SIZE);
+	vaddr_t turing_base = QCOM_IO_VA(TURING_BASE, TURING_SIZE);
+	vaddr_t aoss_cc = QCOM_IO_VA(AOSS_CC_BASE, AOSS_CC_SIZE);
+	vaddr_t pdc = QCOM_IO_VA(RPMH_PDC_GLOBAL_BASE, RPMH_PDC_GLOBAL_SIZE);
+	vaddr_t tcsr = QCOM_IO_VA(TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!gcc_base || !turing_base || !aoss_cc || !pdc || !tcsr)
+		return TEE_ERROR_GENERIC;
+
+	/* The QDSP6SS registers are reachable only with this branch on */
+	res = qcom_clock_enable_cbc(gcc_base + GCC_TURING_CFG_AHB_CLK);
+	if (res)
+		return res;
+
+	/* Reset the retention flops with the core */
+	io_setbits32(turing_base + TURING_QDSP6SS_OFFSET + QDSP6SS_RET_CFG,
+		     QDSP6SS_RET_CFG_RET_ARES_ENA);
+
+	/* Disconnect the SWAY NIU socket to stop config NoC traffic */
+	io_clrbits32(gcc_base + GCC_TURING_CFG_AHB_CLK, CBCR_BRANCH_ENABLE_BIT);
+
+	halt_q6_master(tcsr + TCSR_TURING_HALT, TCSR_TURING_PWR_ON);
+
+	io_setbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_COMPUTE_BIT);
+	io_setbits32(aoss_cc + AOSS_CC_COMPUTESS_RESTART,
+		     AOSS_CC_SS_RESTART_BIT);
+	dsb();
+	udelay(200);
+
+	io_clrbits32(tcsr + TCSR_TURING_HALT + TCSR_HALTREQ, Q6_HALT_BIT);
+	mdelay(10);
+
+	io_clrbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_COMPUTE_BIT);
+	io_clrbits32(aoss_cc + AOSS_CC_COMPUTESS_RESTART,
+		     AOSS_CC_SS_RESTART_BIT);
+	dsb();
+	udelay(200);
+
+	return TEE_SUCCESS;
+}
+
 TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 {
 	switch (group) {
 	case QCOM_CLKS_LPASS:
 		return lpass_reset_processor();
+	case QCOM_CLKS_TURING:
+		return cdsp_reset_processor();
 	default:
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
