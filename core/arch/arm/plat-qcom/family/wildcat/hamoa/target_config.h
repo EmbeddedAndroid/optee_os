@@ -38,6 +38,14 @@
 #define LPASS_QDSP6SS			0x800000
 #define TURING_QDSP6SS			0x2300000
 
+/* Subsystem reset controls: TCSR halt/idle, PDC sync reset, AOSS restart */
+#define TCSR_TURING_BASE		UL(0x01f74000)
+#define TCSR_TURING_SIZE		UL(0x00001000)
+#define RPMH_PDC_GLOBAL_RST_BASE	UL(0x0b5e1000)
+#define RPMH_PDC_GLOBAL_RST_SIZE	UL(0x00001000)
+#define AOSS_CC_RST_BASE		UL(0x0c2f7000)
+#define AOSS_CC_RST_SIZE		UL(0x00001000)
+
 /* QFPROM corrected fuses, holding the CDSP ACD calibration */
 #define QFPROM_CORR_BASE		UL(0x221c2000)
 #define QFPROM_CORR_SIZE		UL(0x00002000)

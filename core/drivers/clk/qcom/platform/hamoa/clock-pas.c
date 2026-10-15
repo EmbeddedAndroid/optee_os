@@ -26,6 +26,10 @@ register_phys_mem(MEM_AREA_IO_SEC, GCC_BASE, GCC_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, LPASS_BASE, LPASS_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, TURING_BASE, TURING_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, QFPROM_CORR_BASE, QFPROM_CORR_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, TCSR_TURING_BASE, TCSR_TURING_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_GLOBAL_RST_BASE,
+		  RPMH_PDC_GLOBAL_RST_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, AOSS_CC_RST_BASE, AOSS_CC_RST_SIZE);
 
 static bool setup_done[QCOM_CLKS_MAX];
 
@@ -331,12 +335,70 @@ TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group)
 	return TEE_SUCCESS;
 }
 
+/*
+ * Put the CDSP through a full subsystem restart: QDSP6 full reset through
+ * the alternate reset path, retention logic reset, config NoC traffic cut,
+ * mem NoC traffic halted if the DSP is powered and busy, then the PDC sync
+ * reset around the AOSS compute subsystem restart.
+ */
+static TEE_Result turing_reset(void)
+{
+	vaddr_t gcc = QCOM_IO_VA(GCC_BASE, GCC_SIZE);
+	vaddr_t turing = QCOM_IO_VA(TURING_BASE, TURING_SIZE);
+	vaddr_t tcsr = QCOM_IO_VA(TCSR_TURING_BASE, TCSR_TURING_SIZE);
+	vaddr_t pdc = QCOM_IO_VA(RPMH_PDC_GLOBAL_RST_BASE,
+				 RPMH_PDC_GLOBAL_RST_SIZE);
+	vaddr_t aoss = QCOM_IO_VA(AOSS_CC_RST_BASE, AOSS_CC_RST_SIZE);
+
+	if (!gcc || !turing || !tcsr || !pdc || !aoss)
+		return TEE_ERROR_GENERIC;
+
+	/* Failures are reported; the restart below still resets the CDSP */
+	if (qcom_clock_enable_cbc(turing + TURING_Q6SS_ALT_RESET_AON_CBCR))
+		EMSG("CDSP alternate reset clock did not start");
+	io_setbits32(turing + TURING_Q6SS_ALT_RESET_CTL, ALT_ARES_BYPASS);
+
+	io_setbits32(turing + TURING_QDSP6SS + QDSP6SS_RET_CFG,
+		     QDSP6SS_RET_CFG_RET_ARES_ENA);
+
+	io_clrbits32(gcc + GCC_TURING_CFG_AHB_CBCR, CBCR_BRANCH_ENABLE_BIT);
+
+	/* Either master port busy means traffic may still be in flight */
+	if ((io_read32(tcsr + TCSR_TURING_PWR_ON) & BIT(0)) &&
+	    (!(io_read32(tcsr + TCSR_TURING_MASTER_IDLE) & BIT(0)) ||
+	     !(io_read32(tcsr + TCSR_TURING_IL1_MASTER_IDLE) & BIT(0))) &&
+	    qcom_q6_halt(tcsr + TCSR_TURING_HALTREQ,
+			 tcsr + TCSR_TURING_HALTACK))
+		EMSG("CDSP halt not acknowledged");
+
+	if (qcom_clock_enable_cbc(gcc + GCC_TURING_CFG_AHB_CBCR))
+		EMSG("CDSP config bus clock did not start");
+
+	io_setbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_COMPUTE);
+	io_write32(aoss + AOSS_CC_COMPUTESS_RESTART, 1);
+	udelay(200);
+	io_clrbits32(tcsr + TCSR_TURING_HALTREQ, Q6_HALT_BIT);
+	mdelay(10);
+	io_clrbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_COMPUTE);
+	io_write32(aoss + AOSS_CC_COMPUTESS_RESTART, 0);
+	dsb();
+	udelay(200);
+
+	return TEE_SUCCESS;
+}
+
 TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 {
+	TEE_Result res = TEE_SUCCESS;
+
 	if (group >= QCOM_CLKS_MAX)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	setup_done[group] = false;
+	if (group == QCOM_CLKS_TURING)
+		res = turing_reset();
 
-	return TEE_SUCCESS;
+	if (!res)
+		setup_done[group] = false;
+
+	return res;
 }
