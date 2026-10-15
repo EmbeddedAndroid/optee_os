@@ -96,6 +96,18 @@
 #define GDSCR_PWR_ON				BIT(31)
 #define ALT_ARES_BYPASS				BIT(0)
 
+/* Turing halt and idle status, relative to TCSR_TURING_BASE */
+#define TCSR_TURING_HALTREQ			0x0
+#define TCSR_TURING_HALTACK			0x4
+#define TCSR_TURING_MASTER_IDLE			0x8
+#define TCSR_TURING_PWR_ON			0xc
+#define TCSR_TURING_IL1_MASTER_IDLE		0x14
+
+/* Relative to RPMH_PDC_GLOBAL_RST_BASE and AOSS_CC_RST_BASE */
+#define RPMH_PDC_SYNC_RESET			0x0
+#define PDC_SYNC_RESET_COMPUTE			BIT(7)
+#define AOSS_CC_COMPUTESS_RESTART		0x20
+
 /* Q6 core RCG: source 2 (the Q6 PLL), no divider */
 #define Q6RCG_CFG_VALUE				0x201
 #define Q6RCG_HW_CLK_CONTROL			BIT(20)
