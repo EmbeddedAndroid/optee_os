@@ -1,0 +1,122 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ */
+
+#ifndef _CLOCK_GROUP_QCOM_H_
+#define _CLOCK_GROUP_QCOM_H_
+
+/* GCC, relative to GCC_BASE */
+#define GCC_TURING_CFG_AHB_CBCR			0x45008
+#define GCC_DDRSS_LPASS_SHUB_CBCR		0x45154
+#define GCC_QMIP_LPASS_QTB_AHB_CBCR		0x47004
+#define GCC_LPASS_AON_NOC_DDRSS_SHUB_CBCR	0x47010
+#define GCC_LPASS_AGGRE_NOC_MPU_CLIENT_DDRSS_SHUB_CBCR	0x47014
+#define GCC_LPASS_HW_AF_NOC_DDRSS_SHUB_CBCR	0x47018
+#define GCC_LPASS_AGGRE_NOC_DDRSS_SHUB_CBCR	0x47024
+#define GCC_CFG_NOC_LPASS_CBCR			0x47160
+/* Hypervisor vote registers of the LPASS QTB */
+#define GCC_HYP_VOTE_LPASS_QTB_CLK		0x7c004
+#define GCC_HYP_VOTE_LPASS_QTB_GDS		0x7c040
+#define GCC_LPASS_QTB_AHB_CBCR			0x99014
+#define GCC_LPASS_AUDIO_QTB_CBCR		0x99018
+
+#define CBCR_IGNORE_RPMH_CLK_DIS		BIT(20)
+
+/* LPASS, relative to LPASS_BASE */
+#define LPASS_QDSP6SS_PLL			0x840000
+#define LPASS_QDSP6SS_CC			0x848000
+#define LPASS_AON_CC_LPI_NOC_HS_CBCR		0xe21008
+#define LPASS_AON_CC_Q6_AXIM_CBCR		0xe21034
+#define LPASS_RSC_WAIT_EVENT_OVRD_MASK		0x1250018
+#define LPASS_LPI_TCM_BLOCK_CBCR(n)		(0x126a000 + 4 * (n))
+#define LPASS_LPI_TCM_BLOCKS			10
+#define LPASS_LPI_TCM_AXIS_HS_CBCR		0x126a300
+#define LPASS_LPI_NOC_SBM_FLAGOUTSTATUS0_LOW	0x1436090
+#define LPASS_CORE_HM_GDSCR			0x1e00000
+
+/* LPASS QDSP6SS core clock controller, relative to LPASS_QDSP6SS_CC */
+#define LPASS_QDSP6SS_CORE_CMD_RCGR		0x0
+#define LPASS_QDSP6SS_CORE_CFG_RCGR		0x4
+#define LPASS_QDSP6SS_CORE_CBCR			0x20
+
+#define LPASS_RSC_WAIT_EVENT_OVRD		0x8
+#define LPASS_LPI_TCM_FORCE_MEM_CORE_ON		BIT(14)
+/* The LPI NoC clock RCG reports its clock request on this port */
+#define LPASS_LPI_NOC_SBM_PORT2			BIT(2)
+
+/* Turing, relative to TURING_BASE */
+#define TURING_VAPSS_GDSCR			0x2008080
+#define TURING_CENG_CBCR			0x2008220
+#define TURING_NSPNOC_CBCR			0x200822c
+#define TURING_Q6SS_Q6_AXIM_CBCR		0x2008404
+#define TURING_Q6SS_AHBS_AON_CBCR		0x2008414
+#define TURING_Q6SS_ALT_RESET_AON_CBCR		0x2008418
+#define TURING_Q6SS_ALT_RESET_CTL		0x2018034
+#define TURING_QDSP6SS_PLL			0x2340000
+#define TURING_QDSP6SS_CC			0x2348000
+#define TURING_QDSP6SS_ACD			0x2350000
+
+/* Turing QDSP6SS core clock controller, relative to TURING_QDSP6SS_CC */
+#define TURING_QDSP6SS_CORE_CMD_RCGR		0x20
+#define TURING_QDSP6SS_CORE_CFG_RCGR		0x24
+#define TURING_QDSP6SS_CORE_CBCR		0x40
+
+/* Turing QDSP6 ACD, relative to TURING_QDSP6SS_ACD */
+#define QDSP6_ACDCR				0x4
+#define QDSP6_ACDTD				0x8
+#define QDSP6_ACDDVMRC				0x14
+#define QDSP6_ACDSSCR				0x28
+#define QDSP6_ACD_EXTINT_CFG			0x30
+#define QDSP6_ACD_PSC_CFG			0x38
+#define QDSP6_ACD_GFMUX_CFG			0x3c
+#define QDSP6_ACDCALIBDLY			0xa4
+#define QDSP6_ACDCONFIG				0xac
+
+#define ACDCR_VALUE				0x8028550d
+#define ACDSSCR_VALUE				0x000009f1
+#define ACD_EXTINT_CFG_VALUE			0x020f9ac0
+#define ACD_PSC_CFG_VALUE			0x037d2002
+#define ACDCALIBDLY_VALUE			0x30
+#define ACDCONFIG_VALUE				0x10000
+#define ACDDVMRC_TRIGGER			BIT(31)
+
+/* QFPROM corrected fuses, relative to QFPROM_CORR_BASE */
+#define QFPROM_CALIB_ROW3_LSB			0xbe0
+#define QFPROM_CALIB_ROW3_MSB			0xbe4
+#define QFPROM_CALIB_ROW4_MSB			0xbec
+
+#define Q6_ACD_DVM_ENABLE_MASK			GENMASK_32(20, 13)
+#define Q6_ACD_DVM_ENABLE_NOM			BIT(3)
+#define Q6_ACD_DVM_VAL3_18_0_MASK		GENMASK_32(31, 13)
+#define Q6_ACD_DVM_VAL3_23_19_MASK		GENMASK_32(4, 0)
+
+#define GDSCR_SW_COLLAPSE			BIT(0)
+#define GDSCR_RETAIN_FF_ENABLE			BIT(11)
+#define GDSCR_PWR_ON				BIT(31)
+#define ALT_ARES_BYPASS				BIT(0)
+
+/* Q6 core RCG: source 2 (the Q6 PLL), no divider */
+#define Q6RCG_CFG_VALUE				0x201
+#define Q6RCG_HW_CLK_CONTROL			BIT(20)
+
+/* Lucid OLE Q6 PLLs, relative to the PLL block */
+#define PLL_TEST_CTL				0x2c
+#define PLL_TEST_CTL_U				0x30
+#define PLL_TEST_CTL_U1				0x34
+#define PLL_TEST_CTL_U2				0x38
+
+/* Both Q6 PLLs run at their SVS_L1 rate with the same configuration */
+#define Q6_PLL_L_VAL				0x32
+#define Q6_PLL_CAL_L_VAL			0x44
+#define Q6_PLL_CONFIG_CTL			0x20485699
+#define Q6_PLL_CONFIG_CTL_U			0x00182261
+#define Q6_PLL_CONFIG_CTL_U1			0x82aa299c
+#define Q6_PLL_TEST_CTL				0x00000000
+#define Q6_PLL_TEST_CTL_U			0x00000003
+#define Q6_PLL_TEST_CTL_U1			0x00009000
+#define Q6_PLL_TEST_CTL_U2			0x00000034
+#define Q6_PLL_USER_CTL				0x00000000
+#define Q6_PLL_USER_CTL_U			0x00000005
+
+#endif /* _CLOCK_GROUP_QCOM_H_ */
