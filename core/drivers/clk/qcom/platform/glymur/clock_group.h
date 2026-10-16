@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ */
+
+#ifndef _CLOCK_GROUP_QCOM_H_
+#define _CLOCK_GROUP_QCOM_H_
+
+/* GCC, relative to GCC_BASE */
+#define GCC_HSCNOC_LPASS_SHUB_CBCR		0x47008
+#define GCC_CFG_NOC_LPASS_CBCR			0x47010
+#define GCC_LPASS_AON_NOC_HSCNOC_SHUB_CBCR	0x47030
+#define GCC_LPASS_AGGRE_NOC_MPU_CLIENT_HSCNOC_SHUB_CBCR	0x47038
+#define GCC_LPASS_HW_AF_NOC_HSCNOC_SHUB_CBCR	0x47040
+#define GCC_LPASS_AGGRE_NOC_HSCNOC_SHUB_CBCR	0x47054
+#define GCC_HSCNOC_LPASS_AUDIO_QTB_CBCR		0x471a0
+/* Hypervisor vote registers of the LPASS QTB */
+#define GCC_HYP_VOTE_LPASS_QTB_CLK		0x8c004
+#define GCC_HYP_VOTE_LPASS_QTB_GDS		0x8c040
+#define GCC_QMIP_LPASS_QTB_AHB_CBCR		0xba4e8
+#define GCC_LPASS_QTB_AHB_CBCR			0xba4ec
+#define GCC_TURING_CFG_AHB_CBCR			0xd7040
+
+/* LPASS, relative to LPASS_BASE */
+#define LPASS_QDSP6SS_PLL			0x840000
+#define LPASS_QDSP6SS_CC			0x848000
+#define LPASS_AON_CC_Q6_AXIM_CBCR		0xe21034
+#define LPASS_AON_CC_LPI_NOC_HS_CBCR		0xe21038
+#define LPASS_RSC_WAIT_EVENT_OVRD_MASK		0xee0018
+#define LPASS_LPI_TCM_BLOCK_CBCR(n)		(0x126a000 + 4 * (n))
+#define LPASS_LPI_TCM_BLOCKS			6
+#define LPASS_LPI_TCM_AXIS_HS_CBCR		0x126a400
+#define LPASS_LPI_NOC_HS_CLK_ENABLE_LOW		0x1434050
+
+/* LPASS QDSP6SS core clock controller, relative to LPASS_QDSP6SS_CC */
+#define LPASS_QDSP6SS_CORE_CMD_RCGR		0x0
+#define LPASS_QDSP6SS_CORE_CFG_RCGR		0x4
+#define LPASS_QDSP6SS_CORE_CBCR			0x20
+
+#define LPASS_RSC_WAIT_EVENT_OVRD		0x8
+#define LPASS_LPI_TCM_FORCE_MEM_CORE_ON		BIT(14)
+
+/* Turing, relative to TURING_BASE */
+#define TURING_NSPAUX_GDSCR			0x2008204
+#define TURING_NSPNOC_CBCR			0x2008254
+#define TURING_Q6SS_AHBS_AON_CBCR		0x2008408
+#define TURING_Q6SS_ALT_RESET_AON_CBCR		0x2008410
+#define TURING_Q6SS_ALT_RESET_CTL		0x2018034
+#define TURING_QDSP6SS_PLL			0x2340000
+#define TURING_QDSP6SS_CC			0x2344000
+
+/* Turing QDSP6SS core clock controller, relative to TURING_QDSP6SS_CC */
+#define TURING_QDSP6SS_CORE_CMD_RCGR		0x20
+#define TURING_QDSP6SS_CORE_CFG_RCGR		0x24
+#define TURING_QDSP6SS_CORE_CBCR		0x40
+
+#define GDSCR_SW_COLLAPSE			BIT(0)
+#define GDSCR_HW_CONTROL			BIT(1)
+#define ALT_ARES_BYPASS				BIT(0)
+
+/* Turing halt and idle status, relative to TCSR_TURING_BASE */
+#define TCSR_TURING_HALTREQ			0x0
+#define TCSR_TURING_HALTACK			0x4
+#define TCSR_TURING_MASTER_IDLE			0x8
+#define TCSR_TURING_PWR_ON			0xc
+#define TCSR_TURING_IL1_MASTER_IDLE		0x14
+
+/* Relative to TCSR_SOC_HW_VERSION_BASE */
+#define TCSR_SOC_HW_VERSION			0x0
+#define SOC_HW_VERSION_MAJOR			GENMASK_32(15, 8)
+
+/*
+ * Compute power sequencer: the NSP power FSM must be parked (override
+ * the PDC sequence) before the subsystem restart.
+ */
+#define SPEL_SYS_NSP_PWR_FSM_STATUS		0x448
+#define RPMH_PDC_COMPUTE_SEQ_PWR_CTRL_OVERRIDE_MASK	0x530
+#define RPMH_PDC_COMPUTE_SEQ_PWR_CTRL_OVERRIDE_VAL	0x534
+#define NSP_PWR_CTRL_OVERRIDE			0x400
+#define NSP_PWR_FSM_PARKED			0x4
+
+/* Relative to RPMH_PDC_COMPUTE_RST_BASE and AOSS_CC_RST_BASE */
+#define RPMH_PDC_COMPUTE_SYNC_RESET		0x0
+#define AOSS_CC_COMPUTESS_RESTART		0x20
+
+/* Q6 core RCG: source 2 (the Q6 PLL), no divider */
+#define Q6RCG_CFG_VALUE				0x201
+
+/* Taycan Q6 PLLs, relative to the PLL block */
+#define PLL_TEST_CTL				0x2c
+#define PLL_TEST_CTL_U				0x30
+#define PLL_TEST_CTL_U1				0x34
+#define PLL_TEST_CTL_U2				0x38
+
+/* Both Q6 PLLs start at their SVS_L1 rate */
+#define LPASS_Q6_PLL_L_VAL			0x36
+#define TURING_Q6_PLL_L_VAL			0x33
+#define Q6_PLL_CAL_L_VAL			0x48
+#define Q6_PLL_CONFIG_CTL			0x25c400e7
+#define Q6_PLL_CONFIG_CTL_U_V1			0x0a8062e0
+#define Q6_PLL_CONFIG_CTL_U			0x0a8060e0
+#define Q6_PLL_CONFIG_CTL_U1			0xf51dea20
+#define Q6_PLL_USER_CTL				0x00000008
+#define Q6_PLL_USER_CTL_U			0x00000002
+
+#endif /* _CLOCK_GROUP_QCOM_H_ */
