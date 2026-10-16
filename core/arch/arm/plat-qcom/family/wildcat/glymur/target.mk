@@ -16,3 +16,18 @@ CFG_TA_RAM_VA_SIZE ?= 0x01e00000
 
 $(call force,CFG_QCOM_CSRNG,y)
 $(call force,CFG_WITH_SOFTWARE_PRNG,n)
+
+# xtest regression_6018 (a large REE FS object) runs out of core heap with
+# the 64 KiB default.
+CFG_CORE_HEAP_SIZE ?= 262144
+
+CFG_DRIVERS_CLK ?= y
+CFG_DRIVERS_QCOM_CLK ?= y
+
+CFG_QCOM_PAS_PTA ?= y
+
+ifeq ($(CFG_QCOM_PAS_PTA),y)
+$(call force,CFG_QCOM_SMEM,y)
+$(call force,CFG_QCOM_CHIPINFO,y)
+CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
+endif
