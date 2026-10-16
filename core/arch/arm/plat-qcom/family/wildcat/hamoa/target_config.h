@@ -38,6 +38,10 @@
 #define LPASS_QDSP6SS			0x800000
 #define TURING_QDSP6SS			0x2300000
 
+/* Adreno GPU: CP and GMU CX registers */
+#define GPU_BASE			UL(0x03d00000)
+#define GPU_SIZE			UL(0x00090000)
+
 /* Subsystem reset controls: TCSR halt/idle, PDC sync reset, AOSS restart */
 #define TCSR_LPASS_BASE			UL(0x01f62000)
 #define TCSR_LPASS_SIZE			UL(0x00001000)

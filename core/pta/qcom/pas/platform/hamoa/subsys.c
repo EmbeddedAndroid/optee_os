@@ -9,6 +9,7 @@
 #include <util.h>
 
 #include "cdsp.h"
+#include "gpu.h"
 #include "lpass.h"
 #include "pas_subsys.h"
 
@@ -67,6 +68,16 @@ static struct qcom_pas_subsys subsystems[] = {
 		},
 		.ops = &cdsp_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_GPU,
+			.base.pa = GPU_BASE,
+			.size = GPU_SIZE,
+			.map_type = MEM_AREA_IO_SEC,
+		},
+		.ops = &gpu_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };
 
