@@ -232,8 +232,18 @@ static TEE_Result cdsp_fw_start(struct qcom_pas_data *data)
 	return q6ss_boot(base + TURING_QDSP6SS, false);
 }
 
+/*
+ * The PAS core shuts the image down first (depends_on), which resets the
+ * subsystem; the next DTB stage sets the clocks up again.
+ */
+static TEE_Result cdsp_dtb_shutdown(struct qcom_pas_data *data __unused)
+{
+	return TEE_SUCCESS;
+}
+
 const struct qcom_pas_ops cdsp_dtb_ops = {
 	.fw_start = cdsp_dtb_start,
+	.fw_shutdown = cdsp_dtb_shutdown,
 };
 
 const struct qcom_pas_ops cdsp_ops = {
