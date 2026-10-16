@@ -22,4 +22,31 @@
 #define DRAM1_BASE			ULL(0x880000000)
 #define DRAM1_SIZE			ULL(0x780000000)
 
+#define GCC_BASE			UL(0x00100000)
+#define GCC_SIZE			UL(0x00200000)
+
+/* Q6 DSP subsystems: ADSP (LPASS) and CDSP (Turing) */
+#define LPASS_BASE			UL(0x06000000)
+#define LPASS_SIZE			UL(0x02000000)
+#define TURING_BASE			UL(0x30000000)
+#define TURING_SIZE			UL(0x03000000)
+
+/* Blocks the clock driver and the PAS subsystems share, from those bases */
+#define LPASS_QDSP6SS			0x800000
+#define TURING_QDSP6SS			0x2300000
+
+/* Turing halt, compute PDC reset and AOSS subsystem restart controls */
+#define TCSR_TURING_BASE		UL(0x01fbc000)
+#define TCSR_TURING_SIZE		UL(0x00001000)
+#define TCSR_SOC_HW_VERSION_BASE	UL(0x01fc8000)
+#define TCSR_SOC_HW_VERSION_SIZE	UL(0x00001000)
+#define RPMH_PDC_COMPUTE_RST_BASE	UL(0x0b5ec000)
+#define RPMH_PDC_COMPUTE_RST_SIZE	UL(0x00001000)
+#define RPMH_PDC_COMPUTE_SEQ_BASE	UL(0x0b2b4000)
+#define RPMH_PDC_COMPUTE_SEQ_SIZE	UL(0x00001000)
+#define SPEL_SYS_BASE			UL(0x0ef3b000)
+#define SPEL_SYS_SIZE			UL(0x00001000)
+#define AOSS_CC_RST_BASE		UL(0x0c2f7000)
+#define AOSS_CC_RST_SIZE		UL(0x00001000)
+
 #endif /* TARGET_CONFIG_H */
