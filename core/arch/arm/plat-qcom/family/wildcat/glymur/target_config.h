@@ -25,6 +25,10 @@
 #define GCC_BASE			UL(0x00100000)
 #define GCC_SIZE			UL(0x00200000)
 
+/* SMEM, where XBL publishes the chip and platform identity */
+#define SMEM_BASE			UL(0xffe00000)
+#define SMEM_SIZE			UL(0x00200000)
+
 /* Q6 DSP subsystems: ADSP (LPASS) and CDSP (Turing) */
 #define LPASS_BASE			UL(0x06000000)
 #define LPASS_SIZE			UL(0x02000000)
@@ -34,6 +38,10 @@
 /* Blocks the clock driver and the PAS subsystems share, from those bases */
 #define LPASS_QDSP6SS			0x800000
 #define TURING_QDSP6SS			0x2300000
+
+/* GPU registers up to, not including, GPUCC */
+#define GPU_BASE			UL(0x03d00000)
+#define GPU_SIZE			UL(0x00090000)
 
 /* Turing halt, compute PDC reset and AOSS subsystem restart controls */
 #define TCSR_TURING_BASE		UL(0x01fbc000)
