@@ -377,18 +377,12 @@ static TEE_Result lpass_fw_start(struct qcom_pas_data *data)
 	return q6ss_boot(base + LPASS_QDSP6SS, true);
 }
 
-static TEE_Result lpass_fw_shutdown(struct qcom_pas_data *data __unused)
-{
-	return TEE_ERROR_NOT_IMPLEMENTED;
-}
-
 const struct qcom_pas_ops lpass_dtb_ops = {
 	.fw_start = lpass_dtb_start,
 };
 
 const struct qcom_pas_ops lpass_ops = {
 	.fw_start = lpass_fw_start,
-	.fw_shutdown = lpass_fw_shutdown,
 	.devmem = lpass_mem_res,
 	.devmem_num = ARRAY_SIZE(lpass_mem_res),
 };
