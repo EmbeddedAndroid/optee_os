@@ -26,10 +26,12 @@ register_phys_mem(MEM_AREA_IO_SEC, GCC_BASE, GCC_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, LPASS_BASE, LPASS_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, TURING_BASE, TURING_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, QFPROM_CORR_BASE, QFPROM_CORR_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, TCSR_LPASS_BASE, TCSR_LPASS_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, TCSR_TURING_BASE, TCSR_TURING_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_GLOBAL_RST_BASE,
 		  RPMH_PDC_GLOBAL_RST_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, AOSS_CC_RST_BASE, AOSS_CC_RST_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
 
 static bool setup_done[QCOM_CLKS_MAX];
 
@@ -335,6 +337,259 @@ TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group)
 	return TEE_SUCCESS;
 }
 
+static bool gdscr_off(uint32_t val)
+{
+	return !(val & GDSCR_PWR_ON);
+}
+
+static bool gds_hw_on(uint32_t val)
+{
+	return val & GDS_HW_CTRL_PWR_ON_STATUS;
+}
+
+static bool bcr_reset_done(uint32_t val)
+{
+	return val & BCR_BLK_ARES_COMPLETE;
+}
+
+static bool cbcr_off(uint32_t val)
+{
+	return val & CBCR_BRANCH_OFF_BIT;
+}
+
+static bool lpass_halted(uint32_t val)
+{
+	return val & BIT(0);
+}
+
+static bool in_island(uint32_t val)
+{
+	return val & LPI_HM_IS_IN_ISLAND_MODE;
+}
+
+static bool lpass_in_island(vaddr_t lpass)
+{
+	return in_island(io_read32(lpass + LPASS_LPI_HM_ISLAND_MODE_STATUS));
+}
+
+static bool msf_reset_acked(uint32_t val)
+{
+	return !(val & (MSF_WR_RSTACKN | MSF_RD_RSTACKN));
+}
+
+/* Collapse LPASS_CORE_HM with its core RCG on XO and its PLL in standby */
+static void lpass_core_hm_collapse(vaddr_t lpass)
+{
+	int ret = 0;
+
+	if (!(io_read32(lpass + LPASS_CORE_HM_GDSCR) & GDSCR_PWR_ON))
+		return;
+
+	/* A pending debug vote would keep the core out of the reset */
+	io_write32(lpass + LPASS_CORE_GDSCR_DEBUG_VOTE, 0);
+	io_clrbits32(lpass + LPASS_CORE_HM_GDSCR, GDSCR_RETAIN_FF_ENABLE);
+
+	if (qcom_clock_set_rate(lpass + LPASS_CORE_CC_CORE_CFG_RCGR,
+				lpass + LPASS_CORE_CC_CORE_CMD_RCGR,
+				io_read32(lpass + LPASS_CORE_CC_CORE_CFG_RCGR) &
+				~(RCGR_SRC_SEL_MASK | RCGR_SRC_DIV_MASK)))
+		EMSG("LPASS core RCG did not switch to XO");
+	io_clrbits32(lpass + LPASS_CORE_CC_DIG_PLL_OPMODE, PLL_OPMODE_MASK);
+
+	io_setbits32(lpass + LPASS_AON_CC_CORE_HM_COLLAPSE_VOTE, BIT(0));
+	io_setbits32(lpass + LPASS_CORE_HM_GDSCR, GDSCR_SW_COLLAPSE);
+	REG_POLL_TIMEOUT(lpass + LPASS_CORE_HM_GDSCR, 10 * 1000, 5, &ret,
+			 gdscr_off);
+	if (ret)
+		EMSG("LPASS_CORE_HM did not collapse");
+}
+
+/* Reset LPASS_AUDIO_HM through its BCR, stop its PLLs and collapse it */
+static TEE_Result lpass_audio_hm_reset(vaddr_t lpass)
+{
+	TEE_Result res = TEE_SUCCESS;
+	int ret = 0;
+
+	res = qcom_clock_enable_cbc(lpass + LPASS_AON_CC_SLEEP_CBCR);
+	if (res)
+		return res;
+
+	if (!(io_read32(lpass + LPASS_AON_CC_AUDIO_HM_GDSCR) & GDSCR_PWR_ON)) {
+		res = gdsc_power_on(lpass + LPASS_AON_CC_AUDIO_HM_GDSCR);
+		if (res)
+			return res;
+		REG_POLL_TIMEOUT(lpass + LPASS_AON_CC_AUDIO_HM_GDS_HW_CTRL,
+				 10 * 1000, 5, &ret, gds_hw_on);
+		if (ret)
+			return TEE_ERROR_TIMEOUT;
+	}
+
+	res = qcom_clock_enable_cbc(lpass + LPASS_AON_CC_AUDIO_HM_H_CBCR);
+	if (res)
+		return res;
+
+	io_setbits32(lpass + LPASS_AON_CC_AUDIO_HM_BCR, BCR_BLK_ARES);
+	REG_POLL_TIMEOUT(lpass + LPASS_AON_CC_AUDIO_HM_BCR, 200, 1, &ret,
+			 bcr_reset_done);
+	if (ret) {
+		io_setbits32(lpass + LPASS_AON_CC_AUDIO_HM_BCR,
+			     BCR_Q_FORCE_RESET);
+		udelay(250);
+		io_clrbits32(lpass + LPASS_AON_CC_AUDIO_HM_BCR,
+			     BCR_Q_FORCE_RESET);
+	}
+	io_clrbits32(lpass + LPASS_AON_CC_AUDIO_HM_BCR, BCR_BLK_ARES);
+	udelay(150);
+
+	io_clrbits32(lpass + LPASS_AUDIO_CC_PLL_MODE, PLL_MODE_OUTCTRL);
+	io_clrbits32(lpass + LPASS_AUDIO_CC_PLL_OPMODE, PLL_OPMODE_MASK);
+	io_clrbits32(lpass + LPASS_AUDIO_CC_PLL_MODE, PLL_MODE_RESET_N);
+	io_clrbits32(lpass + LPASS_AUDIO_CC_PLL_MODE, PLL_MODE_BYPASSNL);
+	io_clrbits32(lpass + LPASS_AUDIO_CC_DIG_PLL_OPMODE, PLL_OPMODE_MASK);
+
+	io_setbits32(lpass + LPASS_AON_CC_AUDIO_HM_GDSCR, GDSCR_SW_COLLAPSE);
+	REG_POLL_TIMEOUT(lpass + LPASS_AON_CC_AUDIO_HM_GDSCR, 10 * 1000, 5,
+			 &ret, gdscr_off);
+	if (ret)
+		EMSG("LPASS_AUDIO_HM did not collapse");
+
+	return TEE_SUCCESS;
+}
+
+/* Request the MSF bus reset of an LPASS ML accelerator and wait for it */
+static void lpass_msf_halt(vaddr_t lpass, uint32_t gds_hw_ctrl, uint32_t ctrl,
+			   uint32_t ack)
+{
+	int ret = 0;
+
+	if (!(io_read32(lpass + gds_hw_ctrl) & GDS_HW_CTRL_PWR_ON_STATUS))
+		return;
+
+	io_clrbits32(lpass + ctrl, MSF_WR_RSTREQN | MSF_RD_RSTREQN);
+	REG_POLL_TIMEOUT(lpass + ack, 1000, 1, &ret, msf_reset_acked);
+	if (ret)
+		EMSG("LPASS MSF reset at %#"PRIx32" not acknowledged", ctrl);
+}
+
+/* Stop the LPASS masters outside the LPI island, then isolate the LPI NoC */
+static void lpass_halt_masters(vaddr_t lpass)
+{
+	int ret = 0;
+
+	io_clrbits32(lpass + LPASS_AON_CC_SDC_BUS_HCLK_CBCR,
+		     CBCR_BRANCH_ENABLE_BIT);
+	io_setbits32(lpass + LPASS_AON_CC_SDC_BUS_HCLK_CBCR, CBCR_SW_ONLY_EN);
+	REG_POLL_TIMEOUT(lpass + LPASS_AON_CC_SDC_BUS_HCLK_CBCR, 1000, 1, &ret,
+			 cbcr_off);
+	if (ret)
+		EMSG("LPASS SDC bus clock did not stop");
+	io_setbits32(lpass + LPASS_AON_CC_SDC_PROC_HCLK_CBCR, CBCR_CLK_ARES);
+	io_setbits32(lpass + LPASS_AON_CC_SDC_PROC_FCLK_CBCR, CBCR_CLK_ARES);
+	udelay(1);
+	io_setbits32(lpass + LPASS_AON_CC_SDC_BUS_HCLK_CBCR,
+		     CBCR_BRANCH_ENABLE_BIT);
+
+	if (io_read32(lpass + LPASS_AON_CC_SSC_GDSCR) & GDSCR_PWR_ON)
+		io_setbits32(lpass + LPASS_SSC_SCC_QUPV3_M_HCLK_CBCR,
+			     CBCR_CLK_DIS);
+
+	io_clrbits32(lpass + LPASS_AON_CC_AON_CAM_CORE_CBCR,
+		     CBCR_BRANCH_ENABLE_BIT);
+
+	lpass_msf_halt(lpass, LPASS_AON_CC_ENPU1_GDS_HW_CTRL,
+		       LPASS_LPMLA_MSF_RESET_CTRL, LPASS_LPMLA_MSF_RESET_ACK);
+	lpass_msf_halt(lpass, LPASS_AON_CC_ENPU2_GDS_HW_CTRL,
+		       LPASS_AOC_LPMLA_MSF_RESET_CTRL,
+		       LPASS_AOC_LPMLA_MSF_RESET_ACK);
+
+	/* The chip CX Q-channel request may need repeating to be accepted */
+	io_setbits32(lpass + LPASS_AON_CC_NOC_ISLAND_ISOLATION,
+		     LPI_NOC_CHIP_CX_QCHANNEL_SW_OVERRIDE);
+	io_clrbits32(lpass + LPASS_AON_CC_NOC_ISLAND_ISOLATION,
+		     LPI_NOC_CHIP_CX_QREQN);
+	for (unsigned int n = 0; n <= LPASS_NOC_ISOLATION_RETRIES; n++) {
+		if (n) {
+			io_setbits32(lpass + LPASS_AON_CC_NOC_ISLAND_ISOLATION,
+				     LPI_NOC_CHIP_CX_QREQN);
+			udelay(5);
+			io_clrbits32(lpass + LPASS_AON_CC_NOC_ISLAND_ISOLATION,
+				     LPI_NOC_CHIP_CX_QREQN);
+		}
+		REG_POLL_TIMEOUT(lpass + LPASS_LPI_HM_ISLAND_MODE_STATUS, 500,
+				 5, &ret, in_island);
+		if (!ret)
+			return;
+	}
+	EMSG("LPASS LPI NoC did not isolate");
+}
+
+/*
+ * Put the ADSP through a full LPASS subsystem restart: collapse the LPASS
+ * core and audio hardware modules, halt the Q6 and the other LPASS bus
+ * masters, isolate the LPI NoC, then run the AOSS LPASS restart with the
+ * audio PDC and the LPASS host link in sync reset. The LPI island and its
+ * MPUs are left alone when the island is active.
+ */
+static TEE_Result lpass_reset(void)
+{
+	vaddr_t lpass = QCOM_IO_VA(LPASS_BASE, LPASS_SIZE);
+	vaddr_t tcsr = QCOM_IO_VA(TCSR_LPASS_BASE, TCSR_LPASS_SIZE);
+	vaddr_t pdc = QCOM_IO_VA(RPMH_PDC_GLOBAL_RST_BASE,
+				 RPMH_PDC_GLOBAL_RST_SIZE);
+	vaddr_t link = QCOM_IO_VA(LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
+	vaddr_t aoss = QCOM_IO_VA(AOSS_CC_RST_BASE, AOSS_CC_RST_SIZE);
+	TEE_Result res = TEE_SUCCESS;
+	int ret = 0;
+
+	if (!lpass || !tcsr || !pdc || !link || !aoss)
+		return TEE_ERROR_GENERIC;
+
+	lpass_core_hm_collapse(lpass);
+	io_clrbits32(lpass + LPASS_CORE_GDSCR_DEBUG_VOTE,
+		     CORE_GDSCR_RETENTION_ENABLE_VOTE);
+	io_clrbits32(lpass + LPASS_CORE_HM_GDSCR, GDSCR_RETAIN_FF_ENABLE);
+
+	/*
+	 * A failure from here on is reported, but the DSP is still halted
+	 * and the subsystem restarted: it is stopped either way.
+	 */
+	if (!lpass_in_island(lpass)) {
+		res = lpass_audio_hm_reset(lpass);
+		if (res)
+			EMSG("LPASS_AUDIO_HM reset failed: %#"PRIx32, res);
+	}
+	io_setbits32(lpass + LPASS_QDSP6SS + QDSP6SS_RET_CFG,
+		     QDSP6SS_RET_CFG_RET_ARES_ENA |
+		     QDSP6SS_RET_CFG_NRET_ARES_ENA);
+
+	/* A wedged Q6 may never acknowledge: go on after the timeout */
+	io_write32(tcsr + TCSR_LPASS_HALTREQ, BIT(0));
+	REG_POLL_TIMEOUT(tcsr + TCSR_LPASS_HALTACK, Q6_HALT_ACK_TIMEOUT_US,
+			 5, &ret, lpass_halted);
+	if (ret)
+		EMSG("ADSP halt not acknowledged");
+
+	if (!lpass_in_island(lpass))
+		lpass_halt_masters(lpass);
+
+	io_setbits32(link, LPASS_SYNC_REQ_CHL_RSIDE);
+	io_setbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_AUDIO);
+	mdelay(10);
+	io_write32(aoss + AOSS_CC_LPASS_RESTART, 1);
+	udelay(200);
+	io_setbits32(link, LPASS_SYNC_RSP_CHL_WSIDE);
+	udelay(10);
+	io_clrbits32(link, LPASS_SYNC_RSP_CHL_WSIDE);
+	io_clrbits32(pdc + RPMH_PDC_SYNC_RESET, PDC_SYNC_RESET_AUDIO);
+	io_write32(aoss + AOSS_CC_LPASS_RESTART, 0);
+	udelay(200);
+	io_clrbits32(link, LPASS_SYNC_REQ_CHL_RSIDE);
+	io_write32(tcsr + TCSR_LPASS_HALTREQ, 0);
+	udelay(100);
+
+	return TEE_SUCCESS;
+}
+
 /*
  * Put the CDSP through a full subsystem restart: QDSP6 full reset through
  * the alternate reset path, retention logic reset, config NoC traffic cut,
@@ -396,6 +651,8 @@ TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 
 	if (group == QCOM_CLKS_TURING)
 		res = turing_reset();
+	else if (group == QCOM_CLKS_LPASS)
+		res = lpass_reset();
 
 	if (!res)
 		setup_done[group] = false;
