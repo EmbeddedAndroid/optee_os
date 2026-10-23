@@ -26,6 +26,10 @@
 #define GCC_BASE			UL(0x00100000)
 #define GCC_SIZE			UL(0x001f0000)
 
+/* SMEM, holding the chip info the DSP boot parameters carry */
+#define SMEM_BASE			UL(0x81d00000)
+#define SMEM_SIZE			UL(0x00200000)
+
 /* Turing (CDSP) subsystem window */
 #define TURING_BASE			UL(0x30000000)
 #define TURING_SIZE			UL(0x02400000)
