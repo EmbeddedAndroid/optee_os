@@ -18,4 +18,7 @@ TEE_Result q6ss_boot(vaddr_t q6ss);
 /* Release the core of the QDSP6SS block @q6ss */
 void q6ss_start_core(vaddr_t q6ss);
 
+/* Return the retention configuration to its reset value before a reset */
+void q6ss_reset_retention(vaddr_t q6ss);
+
 #endif /* _Q6SS_H_ */

@@ -26,3 +26,9 @@ void q6ss_start_core(vaddr_t q6ss)
 	io_write32(q6ss + QDSP6SS_RET_CFG, 0);
 	qcom_qdsp6ss_core_start(q6ss);
 }
+
+void q6ss_reset_retention(vaddr_t q6ss)
+{
+	io_write32(q6ss + QDSP6SS_RET_CFG, QDSP6SS_RET_CFG_RET_ARES_ENA |
+		   QDSP6SS_RET_CFG_NRET_ARES_ENA);
+}
