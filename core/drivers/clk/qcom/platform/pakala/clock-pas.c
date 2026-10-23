@@ -24,6 +24,10 @@
  */
 register_phys_mem(MEM_AREA_IO_SEC, GCC_BASE, GCC_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, TURING_BASE, TURING_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_COMPUTE_BASE,
+		  RPMH_PDC_COMPUTE_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, AOSS_CC_RESTART_BASE, AOSS_CC_RESTART_SIZE);
 
 static bool setup_done[QCOM_CLKS_MAX];
 
@@ -142,12 +146,101 @@ TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group)
 	return TEE_SUCCESS;
 }
 
+static bool cbcr_clk_off(uint32_t val)
+{
+	return val & CBCR_BRANCH_OFF_BIT;
+}
+
+/*
+ * Halt the CDSP bus master, then put the subsystem back in reset through the
+ * AOSS compute restart with the compute PDC in sync reset. The clocks of the
+ * flops the restart reaches are stopped first, as a hardware erratum
+ * requires.
+ */
+static TEE_Result turing_reset(void)
+{
+	vaddr_t gcc = QCOM_IO_VA(GCC_BASE, GCC_SIZE);
+	vaddr_t turing = QCOM_IO_VA(TURING_BASE, TURING_SIZE);
+	vaddr_t tcsr = QCOM_IO_VA(TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
+	vaddr_t pdc = QCOM_IO_VA(RPMH_PDC_COMPUTE_BASE, RPMH_PDC_COMPUTE_SIZE);
+	vaddr_t aoss = QCOM_IO_VA(AOSS_CC_RESTART_BASE, AOSS_CC_RESTART_SIZE);
+	static const uint32_t stop_cbcr[] = {
+		TURING_QDSP6SS_CC + TURING_QDSP6SS_CORE_CBCR,
+		TURING_QDSP6SS_SLPGEN_CBCR, TURING_QDSP6SS_L2MEM_SLPGEN_CBCR,
+		TURING_QDSP6SS_L2ITCM_SLPGEN_CBCR,
+		TURING_QDSP6SS_L2VTCM_SLPGEN_CBCR, TURING_QDSP6SS_MON_CBCR,
+	};
+	TEE_Result res = TEE_SUCCESS;
+	int ret = 0;
+
+	if (!gcc || !turing || !tcsr || !pdc || !aoss)
+		return TEE_ERROR_GENERIC;
+
+	io_clrbits32(gcc + GCC_TURING_CFG_AHB_CBCR, CBCR_BRANCH_ENABLE_BIT);
+
+	if ((io_read32(tcsr + TCSR_TURING_PWR_ON) & BIT(0)) &&
+	    (!(io_read32(tcsr + TCSR_TURING_MASTER_IDLE) & BIT(0)) ||
+	     !(io_read32(tcsr + TCSR_TURING_IL1_MASTER_IDLE) & BIT(0))) &&
+	    qcom_q6_halt(tcsr + TCSR_TURING_HALTREQ,
+			 tcsr + TCSR_TURING_HALTACK))
+		EMSG("CDSP bus master halt not acknowledged");
+
+	io_setbits32(pdc, BIT(0));
+
+	/* A failure is reported; the restart below still resets the CDSP */
+	res = qcom_clock_enable_cbc(gcc + GCC_TURING_CFG_AHB_CBCR);
+	if (!res)
+		res = qcom_clock_enable_cbc(turing + TURING_WRAPPER_AON_CBCR);
+	if (!res)
+		res = qcom_clock_enable_cbc(turing + TURING_Q6SS_AHBS_AON_CBCR);
+	if (res)
+		EMSG("CDSP AHB clocks did not start");
+
+	io_clrbits32(turing + TURING_QDSP6SS_MXU_CORE_CMD_RCGR,
+		     CMD_RCGR_ROOT_EN);
+	io_setbits32(turing + TURING_QDSP6SS_MXU_CORE_CBCR, CBCR_CLK_DIS);
+	io_clrbits32(turing + TURING_QDSP6SS_CC + TURING_QDSP6SS_CORE_CMD_RCGR,
+		     CMD_RCGR_ROOT_EN);
+	for (size_t i = 0; i < ARRAY_SIZE(stop_cbcr); i++)
+		io_setbits32(turing + stop_cbcr[i], CBCR_CLK_DIS);
+	io_mask32(turing + TURING_QDSP6SS_DEBUG_MUX_MUXR, 0xff, 0xff);
+	io_write32(turing + TURING_QDSP6SS_MXU_ACD_GFMUX_CFG, 0);
+	io_write32(turing + TURING_QDSP6SS_ACD_GFMUX_CFG, 0);
+	io_setbits32(turing + TURING_Q6SS_AHBM_AON_CBCR, CBCR_CLK_DIS);
+	io_setbits32(turing + TURING_Q6SS_AHBS_AON_CBCR, CBCR_CLK_DIS);
+	REG_POLL_TIMEOUT(turing + TURING_Q6SS_AHBM_AON_CBCR,
+			 QCOM_CLK_POLL_TIMEOUT_US, QCOM_CLK_POLL_DELAY_US, &ret,
+			 cbcr_clk_off);
+	if (!ret)
+		REG_POLL_TIMEOUT(turing + TURING_Q6SS_AHBS_AON_CBCR,
+				 QCOM_CLK_POLL_TIMEOUT_US,
+				 QCOM_CLK_POLL_DELAY_US, &ret, cbcr_clk_off);
+	if (ret)
+		EMSG("CDSP AHB clocks did not stop");
+
+	io_write32(aoss + AOSS_CC_COMPUTESS_RESTART, 1);
+	udelay(200);
+	io_clrbits32(tcsr + TCSR_TURING_HALTREQ, Q6_HALT_BIT);
+	mdelay(10);
+	io_clrbits32(pdc, BIT(0));
+	io_write32(aoss + AOSS_CC_COMPUTESS_RESTART, 0);
+	dsb();
+	udelay(200);
+
+	return TEE_SUCCESS;
+}
+
 TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 {
+	TEE_Result res = TEE_SUCCESS;
+
 	if (group >= QCOM_CLKS_MAX)
 		return TEE_ERROR_BAD_PARAMETERS;
 
+	if (group == QCOM_CLKS_TURING)
+		res = turing_reset();
+
 	setup_done[group] = false;
 
-	return TEE_SUCCESS;
+	return res;
 }

@@ -180,6 +180,9 @@ static const struct fw_rsc_devmem turing_mem_res[] = {
 		.da = 0x82600000, .pa = 0x82600000, .len = 0x00100000, },
 };
 
+/* Clocks set up or core started, and the subsystem not reset since */
+static bool turing_needs_reset;
+
 static vaddr_t turing_base(struct qcom_pas_data *data)
 {
 	return io_pa_or_va(&data->base, data->size);
@@ -191,6 +194,8 @@ static TEE_Result cdsp_dtb_start(struct qcom_pas_data *data)
 
 	if (!base)
 		return TEE_ERROR_GENERIC;
+
+	turing_needs_reset = true;
 
 	return pas_q6ss_set_dtb_params(base + TURING_QDSP6SS, data->fw_base,
 				       data->fw_size, CHIPINFO_FAMILY_PAKALA);
@@ -209,13 +214,37 @@ static TEE_Result cdsp_fw_start(struct qcom_pas_data *data)
 	return q6ss_boot(base + TURING_QDSP6SS);
 }
 
-static TEE_Result cdsp_fw_shutdown(struct qcom_pas_data *data __unused)
+static TEE_Result cdsp_fw_shutdown(struct qcom_pas_data *data)
 {
-	return TEE_ERROR_NOT_IMPLEMENTED;
+	vaddr_t base = turing_base(data);
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!base)
+		return TEE_ERROR_GENERIC;
+
+	q6ss_reset_retention(base + TURING_QDSP6SS);
+	res = qcom_clock_pas_reset(data->clk_group);
+	if (!res)
+		turing_needs_reset = false;
+
+	return res;
+}
+
+/*
+ * The PAS core shuts the image down first (depends_on), which resets the
+ * subsystem; reset here only if the image never started.
+ */
+static TEE_Result cdsp_dtb_shutdown(struct qcom_pas_data *data)
+{
+	if (!turing_needs_reset)
+		return TEE_SUCCESS;
+
+	return cdsp_fw_shutdown(data);
 }
 
 const struct qcom_pas_ops cdsp_dtb_ops = {
 	.fw_start = cdsp_dtb_start,
+	.fw_shutdown = cdsp_dtb_shutdown,
 };
 
 const struct qcom_pas_ops cdsp_ops = {
