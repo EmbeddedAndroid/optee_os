@@ -32,7 +32,7 @@ supported-ta-targets ?= ta_arm64
 # Architecture family mapping
 HOYA_ARCH_CHIPSETS := kodiak lemans monaco talos
 BOBCAT_ARCH_CHIPSETS := ipq96xx ipq52xx
-WILDCAT_ARCH_CHIPSETS := nord cacao eliza pakala hamoa glymur
+WILDCAT_ARCH_CHIPSETS := nord cacao eliza pakala hamoa glymur mahua
 BRUIN_ARCH_CHIPSETS := shikra agatti
 
 ifneq (,$(filter $(PLATFORM_FLAVOR),$(HOYA_ARCH_CHIPSETS)))
@@ -49,6 +49,8 @@ endif
 
 # SoC whose directories the flavor builds its target and driver files from
 QCOM_SOC := $(PLATFORM_FLAVOR)
+# Mahua is a Glymur with two of its three clusters
+QCOM_SOC := $(patsubst mahua,glymur,$(QCOM_SOC))
 
 # Include family/target specific configurations if present
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
