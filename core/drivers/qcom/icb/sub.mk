@@ -6,8 +6,8 @@
 qcom_icb_enabled := $(if $(filter y,$(CFG_QCOM_ICB)),y)
 
 global-incdirs-y += include
-global-incdirs-y += $(PLATFORM_FLAVOR)
+global-incdirs-y += $(QCOM_SOC)
 
 srcs-$(CFG_QCOM_ICB) += icbuarb.c
 
-srcs-$(qcom_icb_enabled) += $(PLATFORM_FLAVOR)/u_data.c
+srcs-$(qcom_icb_enabled) += $(QCOM_SOC)/u_data.c
