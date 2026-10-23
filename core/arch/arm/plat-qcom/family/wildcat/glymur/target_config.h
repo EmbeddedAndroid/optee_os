@@ -6,12 +6,12 @@
 #ifndef TARGET_CONFIG_H
 #define TARGET_CONFIG_H
 
-/* Glymur: debug UART uart21 (QUPV3_2 SE5), GIC-700 */
+/* Glymur and Mahua: debug UART uart21 (QUPV3_2 SE5), GIC-700 */
 #define GENI_UART_REG_BASE		UL(0x894000)
 
 #define GICD_BASE			UL(0x17000000)
 #define GICR_BASE			UL(0x17080000)
-/* 18 redistributors, fewer than the core slots */
+/* 18 redistributors: fewer than the Glymur slots, more than Mahua's */
 #define GICR_SIZE			UL(0x480000)
 
 #define QCOM_RNG_REG_BASE		UL(0x010c1000)
