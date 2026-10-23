@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 
-# Three Oryon clusters of four cores, numbered cluster * 4 + core from
-# MPIDR Aff2 and Aff1.
+# Hamoa (X1E80100) and Purwa (X1P42100): three Oryon clusters of four
+# cores, of which Purwa has the first two but keeps the GIC redistributors
+# of all three. The cores are numbered cluster * 4 + core from MPIDR Aff2
+# and Aff1.
 $(call force,CFG_QCOM_ORYON_CORE_POS,y)
 $(call force,CFG_TEE_CORE_NB_CORE,12)
 $(call force,CFG_CORE_CLUSTER_SHIFT,2)

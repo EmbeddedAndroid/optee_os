@@ -253,6 +253,7 @@ jobs:
               _make PLATFORM=qcom-monaco
               _make PLATFORM=qcom-nord
               _make PLATFORM=qcom-pakala
+              _make PLATFORM=qcom-purwa
               _make PLATFORM=qcom-shikra
               _make PLATFORM=qcom-talos
           - name: arm rockchip
