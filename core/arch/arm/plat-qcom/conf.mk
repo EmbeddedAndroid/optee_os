@@ -47,9 +47,12 @@ else
 $(error Unsupported PLATFORM_FLAVOR: $(PLATFORM_FLAVOR))
 endif
 
+# SoC whose directories the flavor builds its target and driver files from
+QCOM_SOC := $(PLATFORM_FLAVOR)
+
 # Include family/target specific configurations if present
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
--include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
+-include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(QCOM_SOC)/target.mk
 
 # Both drivers would initialize the same TA window
 ifeq ($(CFG_QCOM_RAMBLUR_PIMEM_V2)-$(CFG_QCOM_RAMBLUR_PIMEM_V3),y-y)

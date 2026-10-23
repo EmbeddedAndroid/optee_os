@@ -1,6 +1,6 @@
 global-incdirs-y += .
 global-incdirs-y += family/$(QCOM_ARCH_FAMILY)
-global-incdirs-y += family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)
+global-incdirs-y += family/$(QCOM_ARCH_FAMILY)/$(QCOM_SOC)
 srcs-y += main.c
 srcs-$(CFG_QCOM_DIAG_LOG) += diag_log.c
 ifeq ($(CFG_QCOM_XPU_PROTECT),y)
