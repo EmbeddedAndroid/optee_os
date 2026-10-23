@@ -23,4 +23,14 @@
 #define DRAM2_BASE			ULL(0xa00000000)
 #define DRAM2_SIZE			ULL(0x200000000)
 
+#define GCC_BASE			UL(0x00100000)
+#define GCC_SIZE			UL(0x001f0000)
+
+/* Turing (CDSP) subsystem window */
+#define TURING_BASE			UL(0x30000000)
+#define TURING_SIZE			UL(0x02400000)
+
+/* QDSP6SS of the CDSP, from TURING_BASE */
+#define TURING_QDSP6SS			0x2300000
+
 #endif /* TARGET_CONFIG_H */
