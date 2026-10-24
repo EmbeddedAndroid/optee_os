@@ -13,7 +13,6 @@
 #include "q6ss.h"
 
 /* Relative to LPASS_BASE */
-#define LPASS_ALT_RESET_Q6SS		0xeea000
 #define LPASS_EFUSE_Q6SS_EVB_SEL	0xeeb000
 
 /*
@@ -448,11 +447,6 @@ static TEE_Result lpass_fw_start(struct qcom_pas_data *data)
 	return q6ss_boot(base + LPASS_QDSP6SS);
 }
 
-static TEE_Result lpass_fw_shutdown(struct qcom_pas_data *data __unused)
-{
-	return TEE_ERROR_NOT_IMPLEMENTED;
-}
-
 /*
  * The PAS core shuts the image down first (depends_on), which resets the
  * subsystem; the next DTB stage sets the clocks up again.
@@ -469,7 +463,6 @@ const struct qcom_pas_ops lpass_dtb_ops = {
 
 const struct qcom_pas_ops lpass_ops = {
 	.fw_start = lpass_fw_start,
-	.fw_shutdown = lpass_fw_shutdown,
 	.devmem = lpass_mem_res,
 	.devmem_num = ARRAY_SIZE(lpass_mem_res),
 };
