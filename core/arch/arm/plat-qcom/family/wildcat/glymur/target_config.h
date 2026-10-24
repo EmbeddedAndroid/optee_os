@@ -38,20 +38,32 @@
 /* Blocks the clock driver and the PAS subsystems share, from those bases */
 #define LPASS_QDSP6SS			0x800000
 #define TURING_QDSP6SS			0x2300000
+#define LPASS_ALT_RESET_Q6SS		0xeea000
 
 /* GPU registers up to, not including, GPUCC */
 #define GPU_BASE			UL(0x03d00000)
 #define GPU_SIZE			UL(0x00090000)
 
-/* Turing halt, compute PDC reset and AOSS subsystem restart controls */
+/*
+ * Turing and LPASS halt, LPI NoC Q-channel, compute and audio PDC reset,
+ * LPASS host link and AOSS subsystem restart controls
+ */
+#define TCSR_LPASS_BASE			UL(0x01fb3000)
+#define TCSR_LPASS_SIZE			UL(0x00001000)
 #define TCSR_TURING_BASE		UL(0x01fbc000)
 #define TCSR_TURING_SIZE		UL(0x00001000)
 #define TCSR_SOC_HW_VERSION_BASE	UL(0x01fc8000)
 #define TCSR_SOC_HW_VERSION_SIZE	UL(0x00001000)
+#define TCSR_LPASS_QCHANNEL_BASE	UL(0x01ff7000)
+#define TCSR_LPASS_QCHANNEL_SIZE	UL(0x00001000)
+#define RPMH_PDC_AUDIO_RST_BASE		UL(0x0b5e7000)
+#define RPMH_PDC_AUDIO_RST_SIZE		UL(0x00001000)
 #define RPMH_PDC_COMPUTE_RST_BASE	UL(0x0b5ec000)
 #define RPMH_PDC_COMPUTE_RST_SIZE	UL(0x00001000)
 #define RPMH_PDC_COMPUTE_SEQ_BASE	UL(0x0b2b4000)
 #define RPMH_PDC_COMPUTE_SEQ_SIZE	UL(0x00001000)
+#define LPASS_HOST_LINK_BASE		UL(0x0ef01000)
+#define LPASS_HOST_LINK_SIZE		UL(0x00001000)
 #define SPEL_SYS_BASE			UL(0x0ef3b000)
 #define SPEL_SYS_SIZE			UL(0x00001000)
 #define AOSS_CC_RST_BASE		UL(0x0c2f7000)
