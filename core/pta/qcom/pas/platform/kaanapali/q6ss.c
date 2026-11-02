@@ -14,11 +14,23 @@ void q6ss_set_boot_addr(vaddr_t q6ss, paddr_t addr)
 	dsb();
 }
 
-TEE_Result q6ss_boot_to_break(vaddr_t q6ss)
+static void q6ss_release(vaddr_t q6ss)
 {
 	io_write32(q6ss + QDSP6SS_DBG_CFG, 0);
 	io_write32(q6ss + QDSP6SS_RET_CFG, 0);
 	qcom_qdsp6ss_core_start(q6ss);
+}
+
+TEE_Result q6ss_boot(vaddr_t q6ss)
+{
+	q6ss_release(q6ss);
+
+	return qcom_qdsp6ss_boot_fsm(q6ss, QDSP6SS_BOOT_FSM_TIMEOUT_US);
+}
+
+TEE_Result q6ss_boot_to_break(vaddr_t q6ss)
+{
+	q6ss_release(q6ss);
 
 	return qcom_qdsp6ss_boot_fsm_break(q6ss, QDSP6SS_BOOT_FSM_TIMEOUT_US);
 }
