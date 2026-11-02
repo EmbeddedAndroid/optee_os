@@ -12,10 +12,12 @@
 /* Program the boot address of the QDSP6SS block @q6ss */
 void q6ss_set_boot_addr(vaddr_t q6ss, paddr_t addr);
 
+/* Release the core and run the boot FSM with the debug configuration cleared */
+TEE_Result q6ss_boot(vaddr_t q6ss);
+
 /*
- * Release the core and run the boot FSM with the debug configuration
- * cleared, up to its auto-break: the Q6 clocks are set up there, and
- * qcom_qdsp6ss_boot_fsm_resume() completes it.
+ * As q6ss_boot(), up to the FSM's auto-break: the Q6 clocks are set up
+ * there, and qcom_qdsp6ss_boot_fsm_resume() completes it.
  */
 TEE_Result q6ss_boot_to_break(vaddr_t q6ss);
 
