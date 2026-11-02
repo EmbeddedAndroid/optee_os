@@ -17,20 +17,36 @@
 #include "clock_group.h"
 
 /*
- * Secure mappings, as the PAS core maps the Turing window: a secure access
- * also reaches the registers an XPU keeps from the non-secure world.
+ * Secure mappings, as the PAS core maps the LPASS and Turing windows: a
+ * secure access also reaches the registers an XPU keeps from the non-secure
+ * world.
  */
 register_phys_mem(MEM_AREA_IO_SEC, GCC_BASE, GCC_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, LPASS_BASE, LPASS_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, TURING_BASE, TURING_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_AUDIO_BASE, RPMH_PDC_AUDIO_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_COMPUTE_BASE,
 		  RPMH_PDC_COMPUTE_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, AOSS_CC_RESTART_BASE, AOSS_CC_RESTART_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
 
 static bool setup_done[QCOM_CLKS_MAX];
 
 static const struct qcom_pll_offsets lucid_evo_pll_offsets =
 	QCOM_LUCID_EVO_PLL_OFFSETS;
+
+static const struct qcom_pll_config lpass_q6_pll_cfg = {
+	.offsets = &lucid_evo_pll_offsets,
+	.l_val = LPASS_Q6_PLL_L_VAL,
+	.cal_l_val = Q6_PLL_CAL_L_VAL,
+	.pre_div = 1,
+	.config_ctl = Q6_PLL_CONFIG_CTL,
+	.config_ctl_u = Q6_PLL_CONFIG_CTL_U,
+	.config_ctl_u1 = Q6_PLL_CONFIG_CTL_U1,
+	.user_ctl = Q6_PLL_USER_CTL,
+	.user_ctl_u = Q6_PLL_USER_CTL_U,
+};
 
 static const struct qcom_pll_config turing_q6_pll_cfg = {
 	.offsets = &lucid_evo_pll_offsets,
@@ -43,6 +59,105 @@ static const struct qcom_pll_config turing_q6_pll_cfg = {
 	.user_ctl = Q6_PLL_USER_CTL,
 	.user_ctl_u = Q6_PLL_USER_CTL_U,
 };
+
+static bool sregr_idle(uint32_t val)
+{
+	return !(val & SREGR_PSCBC_FSM_STATUS_MASK);
+}
+
+/*
+ * The LPASS path to DDR the Q6 fetches its image over: the LPASS QTB (its
+ * SMMU translation buffer) power domain and clocks and the DDRSS SHUB NoC
+ * clocks, which OP-TEE votes for and enables itself before the ADSP starts.
+ * The LPASS core hardware module is left to the QDSP6, which powers it
+ * through its own collapse vote.
+ */
+static void lpass_bus_on(vaddr_t gcc)
+{
+	static const uint32_t gcc_cbcr[] = {
+		GCC_LPASS_AUDIO_QTB_CBCR, GCC_LPASS_QTB_AHB_CBCR,
+		GCC_QMIP_LPASS_QTB_AHB_CBCR, GCC_DDRSS_LPASS_SHUB_CBCR,
+		GCC_LPASS_AON_NOC_DDRSS_SHUB_CBCR,
+		GCC_LPASS_AGGRE_NOC_DDRSS_SHUB_CBCR,
+		GCC_LPASS_AGGRE_NOC_MPU_CLIENT_DDRSS_SHUB_CBCR,
+		GCC_LPASS_HW_AF_NOC_DDRSS_SHUB_CBCR,
+	};
+
+	/* The QTB power domain comes up on demand once voted for */
+	io_setbits32(gcc + GCC_HYP_VOTE_LPASS_QTB_CLK, CBCR_BRANCH_ENABLE_BIT);
+	io_clrbits32(gcc + GCC_HYP_VOTE_LPASS_QTB_GDS, GDSCR_SW_COLLAPSE);
+
+	/* The DDRSS SHUB clocks run once the LPASS interconnect vote is in */
+	for (size_t i = 0; i < ARRAY_SIZE(gcc_cbcr); i++)
+		io_setbits32(gcc + gcc_cbcr[i], CBCR_BRANCH_ENABLE_BIT);
+}
+
+/*
+ * The ADSP QDSP6 runs from its Q6 PLL from the first instruction: the PLL,
+ * the core RCG and the core clock are set up before the boot FSM runs.
+ */
+static TEE_Result lpass_setup(void)
+{
+	vaddr_t gcc = QCOM_IO_VA(GCC_BASE, GCC_SIZE);
+	vaddr_t lpass = QCOM_IO_VA(LPASS_BASE, LPASS_SIZE);
+	vaddr_t cc = lpass + LPASS_QDSP6SS_CC;
+	TEE_Result res = TEE_SUCCESS;
+	unsigned int n = 0;
+	int ret = 0;
+
+	if (!gcc || !lpass)
+		return TEE_ERROR_GENERIC;
+
+	res = qcom_clock_enable_cbc(gcc + GCC_CFG_NOC_LPASS_CBCR);
+	if (res)
+		return res;
+
+	lpass_bus_on(gcc);
+
+	/* The LPI NoC clock is either RCG-gated or needs its branch on */
+	if (io_read32(lpass + LPASS_LPI_NOC_HS_CLK_ENABLE_LOW) & BIT(0)) {
+		io_clrbits32(lpass + LPASS_AON_CC_LPI_NOC_HS_CBCR,
+			     CBCR_BRANCH_ENABLE_BIT);
+	} else {
+		res = qcom_clock_enable_cbc(lpass +
+					    LPASS_AON_CC_LPI_NOC_HS_CBCR);
+		if (res)
+			return res;
+	}
+
+	res = qcom_clock_enable_cbc(lpass + LPASS_AON_CC_Q6_AXIM_CBCR);
+	if (res)
+		return res;
+
+	io_setbits32(cc + LPASS_QDSP6SS_CORE_CBCR, CBCR_BRANCH_ENABLE_BIT);
+	io_write32(lpass + LPASS_RSC_WAIT_EVENT_OVRD_MASK,
+		   LPASS_RSC_WAIT_EVENT_OVRD);
+
+	res = qcom_clock_enable_cbc(lpass + LPASS_LPI_TCM_AXIS_HS_CBCR);
+	if (res)
+		return res;
+
+	for (n = 0; n < LPASS_LPI_TCM_USED_BLOCKS; n++)
+		io_setbits32(lpass + LPASS_LPI_TCM_BLOCK_CBCR(n),
+			     CBCR_BRANCH_ENABLE_BIT);
+	for (; n < LPASS_LPI_TCM_BLOCKS; n++) {
+		io_setbits32(lpass + LPASS_LPI_TCM_BLOCK_SREGR(n),
+			     SREGR_SW_CTRL_PWR_DOWN);
+		REG_POLL_TIMEOUT(lpass + LPASS_LPI_TCM_BLOCK_SREGR(n),
+				 10 * 1000, 10, &ret, sregr_idle);
+		if (ret)
+			EMSG("LPI TCM bank %u did not power down", n);
+	}
+
+	res = qcom_lucidevo_pll_enable(lpass + LPASS_QDSP6SS_PLL,
+				       &lpass_q6_pll_cfg);
+	if (res)
+		return res;
+
+	return qcom_clock_set_rate(cc + LPASS_QDSP6SS_CORE_CFG_RCGR,
+				   cc + LPASS_QDSP6SS_CORE_CMD_RCGR,
+				   Q6RCG_CFG_VALUE);
+}
 
 static TEE_Result turing_setup(void)
 {
@@ -109,6 +224,9 @@ TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
 		return TEE_SUCCESS;
 
 	switch (group) {
+	case QCOM_CLKS_LPASS:
+		res = lpass_setup();
+		break;
 	case QCOM_CLKS_TURING:
 		res = turing_setup();
 		break;
@@ -224,6 +342,93 @@ static TEE_Result turing_reset(void)
 	return TEE_SUCCESS;
 }
 
+static bool lpass_all_halted(uint32_t val)
+{
+	return (val & TCSR_LPASS_HALT_ALL) == TCSR_LPASS_HALT_ALL;
+}
+
+static bool lpicx_accepted(uint32_t val)
+{
+	return !(val & LPICX_QACCEPTN);
+}
+
+/* Isolate the LPICX NoC; retry a denied request up to nine times */
+static void lpass_lpicx_isolate(vaddr_t tcsr)
+{
+	int ret = 0;
+
+	io_write32(tcsr + TCSR_LPASS_LPICX_QREQN, 0);
+	REG_POLL_TIMEOUT(tcsr + TCSR_LPASS_LPICX_QACCEPTN, 500, 5, &ret,
+			 lpicx_accepted);
+	if (!ret)
+		return;
+
+	if (io_read32(tcsr + TCSR_LPASS_LPICX_QACCEPTN) & LPICX_QDENY) {
+		for (int i = 0; i < 9 && ret; i++) {
+			io_write32(tcsr + TCSR_LPASS_LPICX_QREQN,
+				   LPICX_QREQN_RUN);
+			udelay(10);
+			io_write32(tcsr + TCSR_LPASS_LPICX_QREQN, 0);
+			REG_POLL_TIMEOUT(tcsr + TCSR_LPASS_LPICX_QACCEPTN, 500,
+					 5, &ret, lpicx_accepted);
+		}
+	}
+	if (ret)
+		EMSG("LPICX NoC isolation not accepted");
+}
+
+/*
+ * Halt the Q6 and the other LPASS bus masters and isolate the LPICX NoC,
+ * then put the ADSP back in reset through the AOSS LPASS restart, with the
+ * audio PDC and the LPASS host link in sync reset and the Q6 alternate
+ * reset included. A step that fails is reported and the restart runs
+ * anyway.
+ */
+static TEE_Result lpass_reset(void)
+{
+	vaddr_t tcsr = QCOM_IO_VA(TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
+	vaddr_t pdc = QCOM_IO_VA(RPMH_PDC_AUDIO_BASE, RPMH_PDC_AUDIO_SIZE);
+	vaddr_t link = QCOM_IO_VA(LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
+	vaddr_t aoss = QCOM_IO_VA(AOSS_CC_RESTART_BASE, AOSS_CC_RESTART_SIZE);
+	int ret = 0;
+
+	if (!tcsr || !pdc || !link || !aoss)
+		return TEE_ERROR_GENERIC;
+
+	io_write32(tcsr + TCSR_LPASS_HALTREQ, TCSR_LPASS_HALT_Q6);
+	REG_POLL_TIMEOUT(tcsr + TCSR_LPASS_HALTACK, Q6_HALT_ACK_TIMEOUT_US, 5,
+			 &ret, bit0_set);
+	if (ret)
+		EMSG("ADSP bus master halt not acknowledged");
+	io_write32(tcsr + TCSR_LPASS_HALTREQ, TCSR_LPASS_HALT_ALL);
+	REG_POLL_TIMEOUT(tcsr + TCSR_LPASS_HALTACK, 1200, 5, &ret,
+			 lpass_all_halted);
+	if (ret)
+		EMSG("LPASS bus master halts not acknowledged");
+	lpass_lpicx_isolate(tcsr);
+
+	io_write32(tcsr + TCSR_LPASS_SSR_Q6_ALT_ARES_EN, 1);
+	io_setbits32(link, LPASS_SYNC_REQ_CHL_RSIDE);
+	io_setbits32(pdc, BIT(0));
+	mdelay(10);
+	io_write32(aoss + AOSS_CC_LPASS_RESTART, 1);
+	udelay(200);
+	io_setbits32(link, LPASS_SYNC_RSP_CHL_WSIDE);
+	udelay(10);
+	io_clrbits32(link, LPASS_SYNC_RSP_CHL_WSIDE);
+	io_clrbits32(pdc, BIT(0));
+
+	io_write32(tcsr + TCSR_LPASS_HALTREQ, 0);
+	io_write32(tcsr + TCSR_LPASS_LPICX_QREQN, LPICX_QREQN_RUN);
+	io_write32(tcsr + TCSR_LPASS_SSR_Q6_ALT_ARES_EN, 0);
+	io_write32(aoss + AOSS_CC_LPASS_RESTART, 0);
+	udelay(200);
+	io_clrbits32(link, LPASS_SYNC_REQ_CHL_RSIDE);
+	udelay(100);
+
+	return TEE_SUCCESS;
+}
+
 TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 {
 	TEE_Result res = TEE_SUCCESS;
@@ -231,7 +436,9 @@ TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 	if (group >= QCOM_CLKS_MAX)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	if (group == QCOM_CLKS_TURING)
+	if (group == QCOM_CLKS_LPASS)
+		res = lpass_reset();
+	else if (group == QCOM_CLKS_TURING)
 		res = turing_reset();
 
 	setup_done[group] = false;
