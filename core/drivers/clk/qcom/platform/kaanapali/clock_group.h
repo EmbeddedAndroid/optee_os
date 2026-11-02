@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ */
+
+#ifndef _CLOCK_GROUP_QCOM_H_
+#define _CLOCK_GROUP_QCOM_H_
+
+/* GCC, relative to GCC_BASE */
+#define GCC_TURING_CFG_AHB_CBCR			0x45010
+
+/* Turing, relative to TURING_BASE */
+#define TURING_VAPSS_GDSR			0x2008098
+#define TURING_VAPSS_VMA_AHBS_CBCR		0x20080c4
+#define TURING_VAPSS_HCP_AHBS_CBCR		0x20080c8
+#define TURING_NSPAUX_GDSCR			0x2008204
+#define TURING_UBWCD_AHBS_CBCR			0x200824c
+#define TURING_NSPNOC_CBCR			0x2008254
+#define TURING_Q6SS_AHBS_AON_CBCR		0x2008408
+#define TURING_ALT_RESET_CTL			0x2018034
+#define TURING_UBWCDMA_SEC_CLK_GATING		0x22a0008
+#define TURING_HCP_TBF_CORE_CFG1		0x22d4008
+#define TURING_VMA_IF_CLK_CFG			0x22e0004
+#define TURING_QDSP6SS_PLL			0x2340000
+#define TURING_QDSP6SS_CC			0x2344000
+
+/* Turing QDSP6SS core clock controller, relative to TURING_QDSP6SS_CC */
+#define TURING_QDSP6SS_CORE_CMD_RCGR		0x20
+#define TURING_QDSP6SS_CORE_CFG_RCGR		0x24
+
+#define GDSCR_HW_CONTROL			BIT(1)
+#define VAPSS_GDS_HW_STATE_MASK			GENMASK_32(30, 26)
+#define ALT_ARES_BYPASS				BIT(0)
+#define UBWCDMA_CLK_DISABLE			BIT(1)
+#define TBF_CORE_FORCE_CLK_HALT			BIT(1)
+#define VMA_IF_FORCE_CLK_HALT			BIT(1)
+#define HQV_FORCE_CLK_HALT			BIT(3)
+
+/* TCSR Turing halt block, relative to TCSR_MUTEX_BASE */
+#define TCSR_TURING_HALTREQ			0x7c000
+#define TCSR_TURING_HALTACK			0x7c004
+#define TCSR_TURING_MASTER_IDLE			0x7c008
+#define TCSR_TURING_PWR_ON			0x7c00c
+#define TCSR_TURING_IL1_MASTER_IDLE		0x7c014
+
+/* Q6 core RCG: source 2 (the Q6 PLL), no divider */
+#define Q6RCG_CFG_VALUE				0x201
+
+/* Taycan Q6 PLLs, at their SVS_L1 rates */
+#define TURING_Q6_PLL_L_VAL			0x33
+#define Q6_PLL_CAL_L_VAL			0x48
+#define Q6_PLL_CONFIG_CTL			0x25c400e7
+#define Q6_PLL_CONFIG_CTL_U			0x0a8062e0
+#define Q6_PLL_CONFIG_CTL_U1			0xf51dea20
+#define Q6_PLL_USER_CTL				0x00000008
+#define Q6_PLL_USER_CTL_U			0x00000002
+
+#endif /* _CLOCK_GROUP_QCOM_H_ */
