@@ -10,8 +10,12 @@
 
 #include "cdsp.h"
 #include "gpu.h"
+#include "iris.h"
 #include "lpass.h"
+#include "pas_iris.h"
 #include "pas_subsys.h"
+
+static struct pas_iris_data iris_data;
 
 static const uint32_t adsp_deps[] = { DTB_ID_QDSP6, 0 };
 static const uint32_t cdsp_deps[] = { DTB_ID_TURING, 0 };
@@ -77,6 +81,18 @@ static struct qcom_pas_subsys subsystems[] = {
 			.map_type = MEM_AREA_IO_SEC,
 		},
 		.ops = &gpu_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	/* Linux owns the video clocks and powers the core before each call */
+	{
+		.data = {
+			.pas_id = PAS_ID_IRIS,
+			.base.pa = IRIS_BASE,
+			.size = IRIS_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &iris_data,
+		},
+		.ops = &iris_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };

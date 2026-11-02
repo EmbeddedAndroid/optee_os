@@ -42,6 +42,10 @@
 #define GPU_BASE			UL(0x03d00000)
 #define GPU_SIZE			UL(0x00090000)
 
+/* IRIS video codec registers, up to the video clock controller */
+#define IRIS_BASE			UL(0x0aa00000)
+#define IRIS_SIZE			UL(0x000f0000)
+
 /* Subsystem reset controls: TCSR halt/idle, PDC sync reset, AOSS restart */
 #define TCSR_LPASS_BASE			UL(0x01f62000)
 #define TCSR_LPASS_SIZE			UL(0x00001000)
