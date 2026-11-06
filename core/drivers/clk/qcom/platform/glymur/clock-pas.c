@@ -43,6 +43,7 @@ register_phys_mem(MEM_AREA_IO_SEC, SPEL_SYS_BASE, SPEL_SYS_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, AOSS_CC_RST_BASE, AOSS_CC_RST_SIZE);
 
 static bool setup_done[QCOM_CLKS_MAX];
+static bool lpass_started;
 
 static const struct qcom_pll_offsets lucid_evo_pll_offsets =
 	QCOM_LUCID_EVO_PLL_OFFSETS;
@@ -233,6 +234,8 @@ static TEE_Result turing_start(void)
 				   Q6RCG_CFG_VALUE);
 }
 
+static TEE_Result lpass_audio_hm_reset(vaddr_t lpass);
+
 TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
 {
 	TEE_Result res = TEE_ERROR_BAD_PARAMETERS;
@@ -245,6 +248,27 @@ TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
 
 	switch (group) {
 	case QCOM_CLKS_LPASS:
+		/*
+		 * The first start finds LPASS_AUDIO_HM as the boot firmware
+		 * left it, and the ADSP's WSA SoundWire transfers then fail;
+		 * later starts follow lpass_reset().
+		 */
+		if (!lpass_started) {
+			vaddr_t lpass = QCOM_IO_VA(LPASS_BASE, LPASS_SIZE);
+
+			if (!lpass) {
+				res = TEE_ERROR_GENERIC;
+				break;
+			}
+			res = lpass_audio_hm_reset(lpass);
+			if (res)
+				break;
+			io_write32(lpass + LPASS_QDSP6SS + QDSP6SS_RET_CFG,
+				   QDSP6SS_RET_CFG_RET_ARES_ENA |
+				   QDSP6SS_RET_CFG_NRET_ARES_ENA);
+			io_setbits32(lpass + LPASS_ALT_RESET_Q6SS, BIT(0));
+			lpass_started = true;
+		}
 		res = lpass_setup();
 		break;
 	case QCOM_CLKS_TURING:
