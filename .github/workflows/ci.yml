@@ -241,6 +241,8 @@ jobs:
               _make PLATFORM=qcom-agatti
               _make PLATFORM=qcom-cacao
               _make PLATFORM=qcom-eliza
+              _make PLATFORM=qcom-hawi
+              _make PLATFORM=qcom-hawi CFG_CORE_SEL1_SPMC=n
               _make PLATFORM=qcom-ipq52xx
               _make PLATFORM=qcom-ipq52xx CFG_QCOM_LM_PROFILE=y
               _make PLATFORM=qcom-ipq96xx
