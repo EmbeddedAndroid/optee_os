@@ -55,4 +55,8 @@
 #define CAMERA_ICP1_SYS_BASE		UL(0x0ac15000)
 #define CAMERA_ICP_QOS			0x0808
 
+/* IRIS video codec registers, up to the video clock controller */
+#define IRIS_BASE			UL(0x0aa00000)
+#define IRIS_SIZE			UL(0x000f0000)
+
 #endif /* TARGET_CONFIG_H */
