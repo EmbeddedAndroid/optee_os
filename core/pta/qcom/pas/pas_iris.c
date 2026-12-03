@@ -203,15 +203,26 @@ TEE_Result pas_iris_fill_seed(struct qcom_pas_data *data)
 	return res;
 }
 
-void pas_iris_set_cp_layout(vaddr_t base, size_t fw_size)
+void pas_iris_set_cp_layout_end(vaddr_t base, size_t fw_size, uint32_t cp_end)
 {
 	io_write32(base + WRAPPER_TZ_SEC_FW_START_ADDR, 0);
 	io_write32(base + WRAPPER_TZ_SEC_FW_END_ADDR, fw_size);
 	io_write32(base + WRAPPER_TZ_SEC_CPA_START_ADDR, 0);
-	io_write32(base + WRAPPER_TZ_SEC_CPA_END_ADDR, IRIS_CP_END);
+	io_write32(base + WRAPPER_TZ_SEC_CPA_END_ADDR, cp_end);
 	io_write32(base + WRAPPER_TZ_SEC_NONPIX_START_ADDR,
 		   IRIS_CP_NONPIX_START);
 	io_write32(base + WRAPPER_TZ_SEC_NONPIX_END_ADDR, IRIS_CP_NONPIX_END);
+}
+
+void pas_iris_set_cp_layout(vaddr_t base, size_t fw_size)
+{
+	pas_iris_set_cp_layout_end(base, fw_size, IRIS_CP_END);
+}
+
+bool pas_iris_core_in_reset(vaddr_t base)
+{
+	return io_read32(base + WRAPPER_TZ_XTSS_SW_RESET) &
+	       WRAPPER_XTSS_SW_RESET_BIT;
 }
 
 void pas_iris_release_core(vaddr_t base)
