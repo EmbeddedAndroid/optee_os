@@ -6,7 +6,7 @@
 #include <io.h>
 #include <stdint.h>
 
-#include "gpu.h"
+#include "pas_gpu.h"
 
 /* Relative to GPU_BASE */
 #define GPU_CP_SECVID_UCODE_TRUSTED_BASE_LO	0x3c000
@@ -16,9 +16,9 @@
 #define CP_TRUST_CONFIGURE_VALUE		0x3
 
 /*
- * Point the CP at the loaded zap shader as its trusted microcode. The
- * registers lose their contents when the GPU powers down, so a resume
- * programs them again.
+ * Point the CP at the loaded zap shader as its trusted microcode. Where the
+ * registers lose their contents when the GPU powers down, a resume programs
+ * them again.
  */
 static TEE_Result gpu_fw_start(struct qcom_pas_data *data)
 {
@@ -52,7 +52,7 @@ static TEE_Result gpu_fw_shutdown(struct qcom_pas_data *data __unused)
 	return TEE_SUCCESS;
 }
 
-const struct qcom_pas_ops gpu_ops = {
+const struct qcom_pas_ops pas_gpu_zap_ops = {
 	.fw_start = gpu_fw_start,
 	.fw_shutdown = gpu_fw_shutdown,
 	.fw_set_state = gpu_fw_set_state,
