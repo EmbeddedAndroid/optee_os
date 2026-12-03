@@ -246,6 +246,7 @@ jobs:
               _make PLATFORM=qcom-ipq52xx
               _make PLATFORM=qcom-ipq52xx CFG_QCOM_LM_PROFILE=y
               _make PLATFORM=qcom-ipq96xx
+              _make PLATFORM=qcom-kaanapali
               _make PLATFORM=qcom-kailua
               _make PLATFORM=qcom-kodiak
               _make PLATFORM=qcom-lanai
