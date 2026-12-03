@@ -23,6 +23,13 @@
 #define GCC_BASE			UL(0x00100000)
 #define GCC_SIZE			UL(0x001f0000)
 
+/* Chip family the DSP device tree images select on */
+#define QCOM_CHIP_FAMILY		CHIPINFO_FAMILY_KAILUA
+
+/* SMEM, holding the chip info the DSP boot parameters carry */
+#define SMEM_BASE			UL(0x81d00000)
+#define SMEM_SIZE			UL(0x00200000)
+
 /* TCSR halt blocks */
 #define TCSR_MUTEX_BASE			UL(0x01f40000)
 #define TCSR_MUTEX_SIZE			UL(0x00040000)
