@@ -18,8 +18,8 @@ void q6ss_set_boot_addr(vaddr_t q6ss, paddr_t addr)
 }
 
 /*
- * The Glymur DSP device tree images select on the chip family, which
- * SMEM reports from socinfo format 0.12 on.
+ * The DSP device tree images of Glymur and Mahua select on the chip family,
+ * which SMEM reports from socinfo format 0.12 on.
  */
 TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 {
@@ -27,9 +27,10 @@ TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 
 	if (family == CHIPINFO_FAMILY_UNKNOWN)
 		family = CHIPINFO_FAMILY_GLYMUR;
-	else if (family != CHIPINFO_FAMILY_GLYMUR)
-		IMSG("Chip family %u, expected %u", family,
-		     CHIPINFO_FAMILY_GLYMUR);
+	else if (family != CHIPINFO_FAMILY_GLYMUR &&
+		 family != CHIPINFO_FAMILY_MAHUA)
+		IMSG("Chip family %u, expected %u or %u", family,
+		     CHIPINFO_FAMILY_GLYMUR, CHIPINFO_FAMILY_MAHUA);
 
 	return pas_q6ss_set_dtb_params(q6ss, dtb, dtb_size, family);
 }

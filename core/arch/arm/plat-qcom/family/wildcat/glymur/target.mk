@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 
-# Three Oryon clusters of six cores, numbered cluster * 8 + core
-# (positions 0 to 5, 8 to 13 and 16 to 21) from MPIDR Aff2 and Aff1.
+# Glymur: three Oryon clusters of six cores, Mahua: the first two of them.
+# The cores are numbered cluster * 8 + core (positions 0 to 5, 8 to 13
+# and, on Glymur, 16 to 21) from MPIDR Aff2 and Aff1.
 $(call force,CFG_QCOM_ORYON_CORE_POS,y)
+ifeq ($(PLATFORM_FLAVOR),mahua)
+$(call force,CFG_TEE_CORE_NB_CORE,14)
+else
 $(call force,CFG_TEE_CORE_NB_CORE,22)
+endif
 $(call force,CFG_CORE_CLUSTER_SHIFT,3)
 
 # OP-TEE and its TA RAM run from the TZ part of the DDR carve-out the boot
