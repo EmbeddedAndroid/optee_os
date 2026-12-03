@@ -11,9 +11,15 @@
 #include "cdsp.h"
 #include "iris.h"
 #include "lpass.h"
+#include "pas_gpu.h"
 #include "pas_iris.h"
 #include "pas_subsys.h"
 #include "q6ss.h"
+
+static struct pas_gpu_data gpu_data = {
+	.bcl_id_offset = GPU_GMU_CX_CBCAST_BCL_ID,
+	.bcl_id = GPU_BCL_ID,
+};
 
 static struct pas_iris_data iris_data;
 
@@ -81,6 +87,18 @@ static struct qcom_pas_subsys subsystems[] = {
 			.subsystem_data = &iris_data,
 		},
 		.ops = &wildcat_iris_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	/* Linux owns the GPU clocks and powers the GPU before the call */
+	{
+		.data = {
+			.pas_id = PAS_ID_GPU,
+			.base.pa = GPU_BASE,
+			.size = GPU_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &gpu_data,
+		},
+		.ops = &pas_gpu_zap_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };
