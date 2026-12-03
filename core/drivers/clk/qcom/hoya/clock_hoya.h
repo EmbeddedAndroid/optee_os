@@ -7,15 +7,12 @@
 #define _CLOCK_HOYA_H_
 
 #include <drivers/clk_qcom.h>
-#include <mm/core_memprot.h>
+#include <drivers/qcom/clk/clk_pas.h>
+#include <drivers/qcom_qdsp6ss.h>
 #include <stdint.h>
 #include <tee_api_types.h>
 #include <types_ext.h>
 #include <util.h>
-
-/* Core VA of a registered or mapped MMIO range, 0 if there is none. */
-#define QCOM_IO_VA(phys, size) \
-	((vaddr_t)phys_to_virt_io((phys), (size)))
 
 /*
  * QDSP6 subsystem clock and reset sequences shared by the hoya chips with
@@ -48,16 +45,10 @@
 #define TURINGNSP_Q6_PLL_OFFSET			0x02340000
 #define TURINGNSP_CORE_CC_OFFSET		0x02348000
 
-/* Turing/NSP boot block, relative to TURINGNSP_BOOT_OFFSET */
-#define TURINGNSP_QDSP6SS_RET_CFG		0x1c
-
 /* Turing/NSP core clock controller, relative to TURINGNSP_CORE_CC_OFFSET */
 #define QDSP6SS_CORE_CMD_RCGR			0x20
 #define QDSP6SS_CORE_CFG_RCGR			0x24
 #define TURINGNSP_QDSP6SS_CORE_CBCR		0x40
-
-#define QDSP6SS_RET_CFG_RET_ARES_ENA_BIT	BIT(0)
-#define QDSP6SS_RET_CFG_NRET_ARES_ENA_BIT	BIT(1)
 
 /* Q6 core RCG: source select = Q6 PLL (SRC_SEL, bits [10:8]), divider = 1 */
 #define Q6RCG_SRC_SEL				0x2
@@ -76,9 +67,6 @@
 #define LPASS_CORE_HM_CC_OFFSET			0x00d00000
 #define LPASS_TOP_CC_OFFSET			0x01000000
 #define LPASS_AG_NOC_SBM_OFFSET			0x0104a000
-
-/* QDSP6 PUB block, relative to LPASS_PUB_OFFSET */
-#define LPASS_QDSP6SS_RET_CFG			0x1c
 
 /* Core clock controller, relative to LPASS_CORE_CC_OFFSET */
 #define LPASS_QDSP6SS_CORE_CMD_RCGR		0x0
@@ -148,10 +136,6 @@
 
 /* GDSP clock controller, relative to TURINGGDSP_GDSP_CC_OFFSET */
 #define TURINGGDSP_Q6SS_AHBS_AON_CBCR		0x10
-
-/* QDSP6 PUB block, relative to TURINGGDSP_PUB_OFFSET */
-#define TURINGGDSP_QDSP6SS_DBG_CFG		0x18
-#define TURINGGDSP_QDSP6SS_RET_CFG		0x1c
 
 /* Core clock controller, relative to TURINGGDSP_CORE_CC_OFFSET */
 #define TURINGGDSP_QDSP6SS_CORE_CMD_RCGR	0x0

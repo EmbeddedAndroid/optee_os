@@ -19,12 +19,7 @@
 #define LPASS_PUB_OFFSET		0x00400000
 #define LPASS_MCC_OFFSET		0x008d0000
 
-#define LPASS_QDSP6SS_RET_CFG		(LPASS_PUB_OFFSET + 0x1c)
-
 #define LPASS_EFUSE_Q6SS_EVB_SEL	(LPASS_MCC_OFFSET + 0xb000)
-
-/* From cold the FSM powers up the QDSP6 memories, which takes over 10 ms */
-#define BOOT_FSM_TIMEOUT	1000000
 
 /*
  * LPASS / ADSP (QDSP6) IOMMU device-memory resource table. Regions are
@@ -231,12 +226,13 @@ static TEE_Result lpass_fw_start(struct qcom_pas_data *data)
 		   data->fw_base >> 4);
 	io_write32(base + LPASS_EFUSE_Q6SS_EVB_SEL, 0);
 	/* Keep the retention registers through later core resets */
-	io_write32(base + LPASS_QDSP6SS_RET_CFG, 0);
+	io_write32(base + LPASS_PUB_OFFSET + QDSP6SS_RET_CFG, 0);
 	dsb();
 
 	/* De-assert stop-core, then trigger the boot FSM. */
 	qcom_qdsp6ss_core_start(base + LPASS_PUB_OFFSET);
-	return qcom_qdsp6ss_boot_fsm(base + LPASS_PUB_OFFSET, BOOT_FSM_TIMEOUT);
+	return qcom_qdsp6ss_boot_fsm(base + LPASS_PUB_OFFSET,
+				     QDSP6SS_BOOT_FSM_TIMEOUT_US);
 }
 
 const struct qcom_pas_ops lpass_ops = {

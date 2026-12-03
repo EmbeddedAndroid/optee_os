@@ -5,6 +5,7 @@
 
 #include <drivers/clk.h>
 #include <drivers/clk_qcom.h>
+#include <drivers/qcom/clk/clk_pas.h>
 #include <drivers/qcom_qdsp6ss.h>
 #include <io.h>
 #include <kernel/delay.h>
@@ -92,7 +93,7 @@ static TEE_Result turing_setup(void)
 		     SLEEP_CBCR_CLKEN_BIT);
 	io_setbits32(turing + TURING_QDSP6SS_CORE_CBCR, CORE_CBCR_CLKEN_BIT);
 	/* nTURINGQ6DbgVal has no equivalent debug-policy API; always 0. */
-	io_write32(turing + TURING_QDSP6SS_DBG_CFG, 0);
+	io_write32(turing + TURING_QDSP6SS + QDSP6SS_DBG_CFG, 0);
 
 	return TEE_SUCCESS;
 }
@@ -103,8 +104,9 @@ static TEE_Result turing_enable_processor(void)
 	vaddr_t turing = io_pa_or_va(&turing_io, TURING_SIZE);
 	TEE_Result res = TEE_SUCCESS;
 
-	io_write32(turing + TURING_QDSP6SS_RET_CFG, 0);
-	res = qcom_qdsp6ss_boot_fsm(turing + TURING_QDSP6SS, 200000 * 5);
+	io_write32(turing + TURING_QDSP6SS + QDSP6SS_RET_CFG, 0);
+	res = qcom_qdsp6ss_boot_fsm(turing + TURING_QDSP6SS,
+				    QDSP6SS_BOOT_FSM_TIMEOUT_US);
 	if (res != TEE_SUCCESS)
 		return res;
 	udelay(5);
@@ -134,27 +136,18 @@ static TEE_Result turing_reset_processor(void)
 	vaddr_t clk_ctl = io_pa_or_va(&clk_ctl_io, GCC_SIZE);
 	struct io_pa_va tcsr_io = { .pa = CORE_TOP_CSR_BASE };
 	vaddr_t tcsr = io_pa_or_va(&tcsr_io, CORE_TOP_CSR_SIZE);
-	uint64_t timeout = 0;
 
-	io_setbits32(turing + TURING_QDSP6SS_RET_CFG, RET_CFG_RET_ARES_ENA_BIT);
+	io_setbits32(turing + TURING_QDSP6SS + QDSP6SS_RET_CFG,
+		     QDSP6SS_RET_CFG_RET_ARES_ENA);
 
 	io_clrbits32(clk_ctl + GCC_TURING_CFG_AHB_CBCR,
 		     TURING_CFG_AHB_CBCR_CLK_ENABLE_BIT);
 
 	if (io_read32(tcsr + TCSR_TURING_PWR_ON) & TCSR_TURING_PWR_ON_BIT &&
 	    !(io_read32(tcsr + TCSR_TURING_MASTER_IDLE) &
-	      TCSR_TURING_MASTER_IDLE_BIT)) {
-		io_setbits32(tcsr + TCSR_TURING_HALTREQ,
-			     TCSR_TURING_HALTREQ_BIT);
-
-		timeout = timeout_init_us(200000 * 5);
-		while (!timeout_elapsed(timeout)) {
-			if (io_read32(tcsr + TCSR_TURING_HALTACK) &
-			    TCSR_TURING_HALTACK_BIT)
-				break;
-			udelay(5);
-		}
-	}
+	      TCSR_TURING_MASTER_IDLE_BIT))
+		qcom_q6_halt(tcsr + TCSR_TURING_HALTREQ,
+			     tcsr + TCSR_TURING_HALTACK);
 
 	io_write32(clk_ctl + GCC_COMPUTESS_RESTART, 1);
 	udelay(200);

@@ -14,17 +14,9 @@
 
 #include "clock_hoya.h"
 
-/* HALT_ACK polls for up to 1s (200000 * 5us), matching the reference. */
-#define HALT_ACK_TIMEOUT_US		(200000 * 5)
-
 #define LPASS_COLLAPSE_TIMEOUT_US	400000
 #define LPASS_AUDIO_HM_ON_TIMEOUT_US	10000
 #define LPASS_QCHANNEL_TRIES		10
-
-static bool halt_acked(uint32_t val)
-{
-	return val & TCSR_HALT_BIT;
-}
 
 static bool rcg_update_done(uint32_t val)
 {
@@ -71,16 +63,6 @@ static bool pdc_low_power(vaddr_t pdc)
 {
 	return io_read32(pdc + RPMH_PDC_MODE_STATUS_DRV0) &
 	       PDC_MODE_STATUS_BIT;
-}
-
-/* A QDSP6 in a bad state may never ack; the caller resets it anyway. */
-static void q6_halt(vaddr_t haltreq, vaddr_t haltack)
-{
-	uint32_t val = 0;
-
-	io_setbits32(haltreq, TCSR_HALT_BIT);
-	IO_READ32_POLL_TIMEOUT(haltack, val, halt_acked(val), 5,
-			       HALT_ACK_TIMEOUT_US);
 }
 
 /* Pulse the subsystem restart with the subsystem PDC held in reset. */
@@ -253,7 +235,7 @@ TEE_Result hoya_nsp_reset(const struct hoya_nsp *nsp)
 		     Q6SS_ALT_RESET_CTL_ALT_ARES_BYPASS_BIT);
 
 	/* Reset the retention logic */
-	io_setbits32(pub_base + TURINGNSP_QDSP6SS_RET_CFG, nsp->ret_cfg_ares);
+	io_setbits32(pub_base + QDSP6SS_RET_CFG, nsp->ret_cfg_ares);
 	if (nsp->ret_cfg_settle_us) {
 		dsb();
 		udelay(nsp->ret_cfg_settle_us);
@@ -270,7 +252,8 @@ TEE_Result hoya_nsp_reset(const struct hoya_nsp *nsp)
 
 	/* Halt mem-NoC traffic. */
 	if (nsp_master_busy(tcsr, nsp))
-		q6_halt(tcsr + nsp->tcsr_haltreq, tcsr + nsp->tcsr_haltack);
+		qcom_q6_halt(tcsr + nsp->tcsr_haltreq,
+			     tcsr + nsp->tcsr_haltack);
 
 	q6_restart(pdc_global, nsp->pdc_sync_reset_bit,
 		   aoss_cc + AOSS_CC_COMPUTESS_RESTART, nsp->restart_bit);
@@ -311,7 +294,7 @@ hoya_gpdsp_setup_lucidevo(const struct hoya_gpdsp *gpdsp,
 		return res;
 
 	/* Program the debug config register, then enable core clock. */
-	io_write32(pub + TURINGGDSP_QDSP6SS_DBG_CFG, 0);
+	io_write32(pub + QDSP6SS_DBG_CFG, 0);
 	io_setbits32(core_cc + TURINGGDSP_QDSP6SS_CORE_CBCR,
 		     CBCR_BRANCH_ENABLE_BIT);
 
@@ -335,7 +318,8 @@ static void gpdsp_restart(const struct hoya_gpdsp *gpdsp, vaddr_t gcc_base,
 
 	/* Halt mem-NoC traffic. */
 	if (gpdsp_master_busy(tcsr, gpdsp))
-		q6_halt(tcsr + gpdsp->tcsr_haltreq, tcsr + gpdsp->tcsr_haltack);
+		qcom_q6_halt(tcsr + gpdsp->tcsr_haltreq,
+			     tcsr + gpdsp->tcsr_haltack);
 
 	q6_restart(pdc_global, gpdsp->pdc_sync_reset_bit,
 		   aoss_cc + AOSS_CC_GPDSP_RESTART, gpdsp->restart_bit);
@@ -371,7 +355,7 @@ TEE_Result hoya_gpdsp_reset(const struct hoya_gpdsp *gpdsp)
 	}
 
 	/* Reset the retention logic and let the write settle. */
-	io_setbits32(pub + TURINGGDSP_QDSP6SS_RET_CFG, gpdsp->ret_cfg_ares);
+	io_setbits32(pub + QDSP6SS_RET_CFG, gpdsp->ret_cfg_ares);
 	dsb();
 	udelay(2000);
 
@@ -612,7 +596,7 @@ static TEE_Result lpass_quiesce(vaddr_t lpass_base, vaddr_t sbm,
 	}
 
 	/* Reset the retention flops too. */
-	io_setbits32(pub + LPASS_QDSP6SS_RET_CFG, ret_cfg_ares);
+	io_setbits32(pub + QDSP6SS_RET_CFG, ret_cfg_ares);
 
 	return TEE_SUCCESS;
 }
@@ -648,7 +632,7 @@ TEE_Result hoya_lpass_reset(uint32_t ret_cfg_ares)
 			return res;
 	}
 
-	q6_halt(tcsr + TCSR_LPASS_HALTREQ, tcsr + TCSR_LPASS_HALTACK);
+	qcom_q6_halt(tcsr + TCSR_LPASS_HALTREQ, tcsr + TCSR_LPASS_HALTACK);
 
 	io_setbits32(pdc_global + RPMH_PDC_SYNC_RESET,
 		     PDC_SYNC_RESET_AUDIO_BIT);

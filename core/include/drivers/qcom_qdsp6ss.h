@@ -12,13 +12,21 @@
 
 /* QDSP6SS boot registers, relative to the QDSP6SS block of a subsystem */
 #define QDSP6SS_RST_EVB			0x010
+#define QDSP6SS_DBG_CFG			0x018
+#define QDSP6SS_RET_CFG			0x01c
 #define QDSP6SS_BOOT_CORE_START		0x400
 #define QDSP6SS_BOOT_CMD		0x404
 #define QDSP6SS_BOOT_STATUS		0x408
 
+#define QDSP6SS_RET_CFG_RET_ARES_ENA	BIT(0)
+#define QDSP6SS_RET_CFG_NRET_ARES_ENA	BIT(1)
+
 /* An EVB address register holds the entry address >> 4 in bits [27:4] */
 #define QDSP6SS_EVB_ADDR_MASK		GENMASK_32(27, 4)
 #define QDSP6SS_EVB_ADDR(addr)		(((addr) >> 4) & QDSP6SS_EVB_ADDR_MASK)
+
+/* Covers a cold start, where the FSM powers up the QDSP6 memories (>10 ms) */
+#define QDSP6SS_BOOT_FSM_TIMEOUT_US	1000000
 
 /* Release the QDSP6 core from its stop-core state */
 void qcom_qdsp6ss_core_start(vaddr_t qdsp6ss);

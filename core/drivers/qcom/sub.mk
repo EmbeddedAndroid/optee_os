@@ -4,6 +4,7 @@
 #
 #
 
+srcs-$(CFG_QCOM_RAMBLUR_PIMEM_V2) += ramblur/ramblur_pimem_v2.c
 srcs-$(CFG_QCOM_RAMBLUR_PIMEM_V3) += ramblur/ramblur_pimem_v3.c
 srcs-$(CFG_QCOM_CSRNG) += rng/qcom-csrng.c
 srcs-$(CFG_QCOM_SEC_WDOG) += wdt/qcom-wdt.c
@@ -15,3 +16,5 @@ subdirs-$(CFG_QCOM_QFPROM) += qfprom
 subdirs-$(CFG_QCOM_XPUV4) += xpu
 subdirs-$(CFG_QCOM_TLMM) += tlmm
 subdirs-$(CFG_QCOM_ICB) += icb
+subdirs-$(CFG_QCOM_SMEM) += smem
+subdirs-$(CFG_QCOM_CHIPINFO) += chipinfo

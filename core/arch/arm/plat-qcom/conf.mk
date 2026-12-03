@@ -30,7 +30,7 @@ ta-targets = ta_arm64
 supported-ta-targets ?= ta_arm64
 
 # Architecture family mapping
-HOYA_ARCH_CHIPSETS := kodiak lemans monaco
+HOYA_ARCH_CHIPSETS := kodiak lemans monaco talos
 BOBCAT_ARCH_CHIPSETS := ipq96xx ipq52xx
 WILDCAT_ARCH_CHIPSETS := nord cacao eliza
 BRUIN_ARCH_CHIPSETS := shikra agatti
@@ -50,6 +50,11 @@ endif
 # Include family/target specific configurations if present
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
+
+# Both drivers would initialize the same TA window
+ifeq ($(CFG_QCOM_RAMBLUR_PIMEM_V2)-$(CFG_QCOM_RAMBLUR_PIMEM_V3),y-y)
+$(error CFG_QCOM_RAMBLUR_PIMEM_V2 and CFG_QCOM_RAMBLUR_PIMEM_V3 are exclusive)
+endif
 
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Authentication flow needs larger temporary allocations.
