@@ -11,8 +11,6 @@
 
 #define CPU_CS_VCICMD				0x000a0020
 #define CPU_CS_VCICMD_ARP_OFF			BIT(0)
-#define SS_TZ_CP_VP8_SECURE_OVERRIDE_DEC	0x000c2098
-#define SS_TZ_CP_VP9_SECURE_OVERRIDE_DEC	0x000c209c
 
 /*
  * Written before every release, resume included: VCICMD does not survive
