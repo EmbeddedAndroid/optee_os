@@ -18,6 +18,8 @@
 #define QDSP6SS_BOOT_CORE_START		0x400
 #define QDSP6SS_BOOT_CMD		0x404
 #define QDSP6SS_BOOT_STATUS		0x408
+#define QDSP6SS_BOOT_AUTO_BREAK_EN	0x410
+#define QDSP6SS_BOOT_RESUME_CMD		0x414
 
 #define QDSP6SS_RET_CFG_RET_ARES_ENA	BIT(0)
 #define QDSP6SS_RET_CFG_NRET_ARES_ENA	BIT(1)
@@ -43,5 +45,19 @@ void qcom_qdsp6ss_core_start(vaddr_t qdsp6ss);
  * Return TEE_ERROR_TIMEOUT if the FSM does not finish in time
  */
 TEE_Result qcom_qdsp6ss_boot_fsm(vaddr_t qdsp6ss, uint32_t timeout_us);
+
+/*
+ * qcom_qdsp6ss_boot_fsm_break() - Run the QDSP6SS boot FSM up to its
+ * automatic break point and wait for it there
+ *
+ * For a subsystem whose core clock is set up in the middle of the boot
+ * sequence; qcom_qdsp6ss_boot_fsm_resume() then runs the rest of it.
+ *
+ * @qdsp6ss:    VA of the QDSP6SS block
+ * @timeout_us: Time allowed for each wait on BOOT_STATUS
+ * Return TEE_ERROR_TIMEOUT if the FSM does not get there in time
+ */
+TEE_Result qcom_qdsp6ss_boot_fsm_break(vaddr_t qdsp6ss, uint32_t timeout_us);
+TEE_Result qcom_qdsp6ss_boot_fsm_resume(vaddr_t qdsp6ss, uint32_t timeout_us);
 
 #endif /* __DRIVERS_QCOM_QDSP6SS_H */
