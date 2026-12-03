@@ -86,7 +86,7 @@ static struct qcom_pas_subsys subsystems[] = {
 			.map_type = MEM_AREA_IO_NSEC,
 			.subsystem_data = &iris_data,
 		},
-		.ops = &eliza_iris_ops,
+		.ops = &wildcat_iris_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 	/* Linux owns the camera clocks and powers the ICPs before each call */

@@ -53,7 +53,7 @@ static TEE_Result q6ss_dtb_start(struct qcom_pas_data *data)
 	needs_reset[data->clk_group] = true;
 
 	return pas_q6ss_set_dtb_params(q6ss, data->fw_base, data->fw_size,
-				       CHIPINFO_FAMILY_ELIZA);
+				       QCOM_CHIP_FAMILY);
 }
 
 /* The PAS core shuts the image down first (depends_on) */

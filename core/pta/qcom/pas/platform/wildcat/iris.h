@@ -8,6 +8,6 @@
 
 #include "pas_subsys.h"
 
-extern const struct qcom_pas_ops eliza_iris_ops;
+extern const struct qcom_pas_ops wildcat_iris_ops;
 
 #endif /* _IRIS_H_ */
