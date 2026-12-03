@@ -4,4 +4,4 @@
 # Targets whose cores are numbered (cluster << CFG_CORE_CLUSTER_SHIFT) + core
 # from MPIDR Aff2 and Aff1
 subdirs-$(CFG_QCOM_ORYON_CORE_POS) += oryon
-subdirs-y += $(PLATFORM_FLAVOR)
+subdirs-y += $(QCOM_SOC)

@@ -32,7 +32,7 @@ supported-ta-targets ?= ta_arm64
 # Architecture family mapping
 HOYA_ARCH_CHIPSETS := kodiak lemans monaco talos
 BOBCAT_ARCH_CHIPSETS := ipq96xx ipq52xx
-WILDCAT_ARCH_CHIPSETS := nord cacao eliza lanai kailua pakala
+WILDCAT_ARCH_CHIPSETS := nord cacao eliza lanai kailua pakala hamoa
 BRUIN_ARCH_CHIPSETS := shikra agatti
 
 ifneq (,$(filter $(PLATFORM_FLAVOR),$(HOYA_ARCH_CHIPSETS)))
@@ -47,9 +47,12 @@ else
 $(error Unsupported PLATFORM_FLAVOR: $(PLATFORM_FLAVOR))
 endif
 
+# SoC whose directories the flavor builds its target and driver files from
+QCOM_SOC := $(PLATFORM_FLAVOR)
+
 # Include family/target specific configurations if present
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
--include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
+-include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(QCOM_SOC)/target.mk
 
 # Both drivers would initialize the same TA window
 ifeq ($(CFG_QCOM_RAMBLUR_PIMEM_V2)-$(CFG_QCOM_RAMBLUR_PIMEM_V3),y-y)
