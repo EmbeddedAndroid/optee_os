@@ -100,6 +100,12 @@ TEE_Result pas_iris_fill_seed(struct qcom_pas_data *data);
  */
 void pas_iris_set_cp_layout(vaddr_t base, size_t fw_size);
 
+/* As pas_iris_set_cp_layout, for a core whose CP window ends at @cp_end */
+void pas_iris_set_cp_layout_end(vaddr_t base, size_t fw_size, uint32_t cp_end);
+
+/* Whether the core is held in reset */
+bool pas_iris_core_in_reset(vaddr_t base);
+
 /* Take the core out of reset */
 void pas_iris_release_core(vaddr_t base);
 
