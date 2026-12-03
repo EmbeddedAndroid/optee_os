@@ -3,6 +3,7 @@ srcs-y += pas_camera.c
 srcs-y += pas_core.c
 srcs-y += pas_elf.c
 srcs-y += pas_iris.c
+srcs-$(CFG_QCOM_CHIPINFO) += pas_q6ss.c
 srcs-$(CFG_QCOM_PAS_AUTH) += pas_auth.c
 incdirs-y += .
 incdirs-y += platform/
