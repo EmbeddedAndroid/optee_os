@@ -23,6 +23,7 @@
 static TEE_Result gpu_fw_start(struct qcom_pas_data *data)
 {
 	vaddr_t base = io_pa_or_va(&data->base, data->size);
+	const struct pas_gpu_data *gpu = data->subsystem_data;
 
 	if (!base)
 		return TEE_ERROR_GENERIC;
@@ -36,6 +37,8 @@ static TEE_Result gpu_fw_start(struct qcom_pas_data *data)
 		   (uint32_t)(data->fw_base >> 32));
 	io_write32(base + GPU_CP_SECVID_CP_TRUST_CONFIGURE,
 		   CP_TRUST_CONFIGURE_VALUE);
+	if (gpu)
+		io_write32(base + gpu->bcl_id_offset, gpu->bcl_id);
 
 	return TEE_SUCCESS;
 }
