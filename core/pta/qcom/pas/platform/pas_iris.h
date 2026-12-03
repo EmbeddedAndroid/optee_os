@@ -40,6 +40,15 @@
 #define SS_TZ_SEC_SID_10_SECURE_OVERRIDE	0x000c2080
 #define SS_TZ_CP_OVERRIDE			0x000c2090
 
+/* Secure session thresholds the stock firmware programs */
+#define IRIS_SEC_DS_THRESHOLD			3
+#define IRIS_SEC_HEVC_THRESHOLD			1344
+#define IRIS_SEC_H264_THRESHOLD			270
+#define IRIS_SEC_MP2_THRESHOLD			46
+#define IRIS_SEC_HEVC_NON_VCL_THRESHOLD		3800
+#define IRIS_SEC_H264_NON_VCL_THRESHOLD		12600
+#define IRIS_SEC_MP2_NON_VCL_THRESHOLD		1600
+
 /*
  * struct pas_iris_seed : seed segment of the video firmware image being
  * loaded, see pas_iris.c.
@@ -86,6 +95,12 @@ TEE_Result pas_iris_fill_seed(struct qcom_pas_data *data);
  * passed pas_iris_check_fw_size()
  */
 void pas_iris_set_cp_layout(vaddr_t base, size_t fw_size);
+
+/* As pas_iris_set_cp_layout, for a core whose CP window ends at @cp_end */
+void pas_iris_set_cp_layout_end(vaddr_t base, size_t fw_size, uint32_t cp_end);
+
+/* Whether the core is held in reset */
+bool pas_iris_core_in_reset(vaddr_t base);
 
 /* Take the core out of reset */
 void pas_iris_release_core(vaddr_t base);
