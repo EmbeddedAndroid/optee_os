@@ -8,8 +8,8 @@
 #include "iris.h"
 #include "pas_iris.h"
 
-/* HEVC and H.264 non-VCL secure thresholds, raised on Eliza */
-#define ELIZA_SEC_NON_VCL_THRESHOLD		335872
+/* HEVC and H.264 non-VCL secure thresholds, raised on these SoCs */
+#define WILDCAT_SEC_NON_VCL_THRESHOLD		335872
 
 /* Written before every release, resume included */
 static TEE_Result iris_program_sec_session(vaddr_t base)
@@ -20,9 +20,9 @@ static TEE_Result iris_program_sec_session(vaddr_t base)
 	pas_iris_set_thresholds(base);
 	io_write32(base + SS_TZ_SEC_THRESHOLD_AV1, IRIS_SEC_AV1_THRESHOLD);
 	io_write32(base + SS_TZ_SEC_THRESHOLD_NON_VCL_HEVC,
-		   ELIZA_SEC_NON_VCL_THRESHOLD);
+		   WILDCAT_SEC_NON_VCL_THRESHOLD);
 	io_write32(base + SS_TZ_SEC_THRESHOLD_NON_VCL_H264,
-		   ELIZA_SEC_NON_VCL_THRESHOLD);
+		   WILDCAT_SEC_NON_VCL_THRESHOLD);
 	io_write32(base + SS_TZ_SEC_THRESHOLD_NON_VCL_MP2,
 		   IRIS_SEC_MP2_NON_VCL_THRESHOLD);
 	io_write32(base + SS_TZ_CP_VP8_SECURE_OVERRIDE_DEC, 0);
@@ -88,7 +88,7 @@ static TEE_Result iris_fw_set_state(struct qcom_pas_data *data, bool power_on)
 	return iris_release(data);
 }
 
-const struct qcom_pas_ops eliza_iris_ops = {
+const struct qcom_pas_ops wildcat_iris_ops = {
 	.fw_init_image = pas_iris_init_image,
 	.fw_start = iris_fw_start,
 	.fw_shutdown = pas_iris_fw_shutdown,

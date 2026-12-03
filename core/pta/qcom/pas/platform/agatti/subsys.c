@@ -8,8 +8,8 @@
 #include <stddef.h>
 #include <util.h>
 
-#include "gpu.h"
 #include "lpass.h"
+#include "pas_gpu.h"
 #include "pas_iris.h"
 #include "pas_subsys.h"
 #include "venus.h"
@@ -35,7 +35,7 @@ static struct qcom_pas_subsys subsystems[] = {
 			.size = GPU_SIZE,
 			.map_type = MEM_AREA_IO_NSEC,
 		},
-		.ops = &gpu_ops,
+		.ops = &pas_gpu_zap_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 	{

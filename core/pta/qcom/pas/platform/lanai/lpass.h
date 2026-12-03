@@ -3,11 +3,11 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
-#ifndef _IRIS_H_
-#define _IRIS_H_
+#ifndef _LPASS_H_
+#define _LPASS_H_
 
 #include "pas_subsys.h"
 
-extern const struct qcom_pas_ops eliza_iris_ops;
+extern const struct qcom_pas_ops lpass_ops;
 
-#endif /* _IRIS_H_ */
+#endif /* _LPASS_H_ */

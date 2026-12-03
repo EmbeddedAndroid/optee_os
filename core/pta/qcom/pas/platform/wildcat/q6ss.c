@@ -8,12 +8,10 @@
 #include <drivers/qcom_qdsp6ss.h>
 #include <io.h>
 #include <platform_config.h>
-#include <trace.h>
 #include <util.h>
 
+#include "pas_q6ss.h"
 #include "q6ss.h"
-
-#define QDSP6SS_BOOT_PARAMS(n)	(0x60 + 4 * (n))
 
 /* Clocks set up or core started, and the subsystem not reset since */
 static bool needs_reset[QCOM_CLKS_MAX];
@@ -35,36 +33,6 @@ vaddr_t q6ss_base(struct qcom_pas_data *data)
 	}
 }
 
-static TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb,
-				      size_t dtb_size)
-{
-	enum chipinfo_id id = chipinfo_get_chip_id();
-	uint32_t ver = chipinfo_get_chip_version();
-	uint32_t chip_ver = 0;
-
-	if (id == CHIPINFO_ID_UNKNOWN) {
-		EMSG("Chip ID unknown");
-		return TEE_ERROR_BAD_STATE;
-	}
-
-	chip_ver = SHIFT_U32((ver >> 16) & 0xff, 8) | (ver & 0xff);
-
-	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(0), (uint32_t)dtb);
-	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(1), (uint64_t)dtb >> 32);
-	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(2),
-		   SHIFT_U32(CHIPINFO_FAMILY_ELIZA, 16) | (id & 0xffff));
-	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(3), chip_ver);
-	/* Platform type, subtype and version: chipinfo does not report them */
-	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(4), 0);
-	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(5), dtb_size);
-	dsb();
-
-	DMSG("DSP DTB %#"PRIxPA" size %zu chip %"PRIu32" v%#"PRIx32, dtb,
-	     dtb_size, (uint32_t)id, chip_ver);
-
-	return TEE_SUCCESS;
-}
-
 TEE_Result q6ss_shutdown(struct qcom_pas_data *data)
 {
 	TEE_Result res = qcom_clock_pas_reset(data->clk_group);
@@ -84,7 +52,8 @@ static TEE_Result q6ss_dtb_start(struct qcom_pas_data *data)
 
 	needs_reset[data->clk_group] = true;
 
-	return q6ss_set_dtb_params(q6ss, data->fw_base, data->fw_size);
+	return pas_q6ss_set_dtb_params(q6ss, data->fw_base, data->fw_size,
+				       QCOM_CHIP_FAMILY);
 }
 
 /* The PAS core shuts the image down first (depends_on) */
