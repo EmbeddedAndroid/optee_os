@@ -51,4 +51,15 @@
 #define LPASS_ALT_RESET_Q6SS		0xeea000
 #define TURING_QDSP6SS			0x2300000
 
+/* IRIS video codec registers, up to the video clock controller */
+#define IRIS_BASE			UL(0x0aa00000)
+#define IRIS_SIZE			UL(0x000f0000)
+
+/* ICP_SYS up to the end of the domain ID mask block */
+#define CAMERA_ICP_SYS_BASE		UL(0x0ac05000)
+#define CAMERA_ICP_SYS_SIZE		UL(0x00007000)
+#define CAMERA_ICP_DOM_MASK_OFFSET	0x6000
+#define CAMERA_ICP1_SYS_BASE		UL(0x0ac15000)
+#define CAMERA_ICP_QOS			0x0808
+
 #endif /* TARGET_CONFIG_H */
