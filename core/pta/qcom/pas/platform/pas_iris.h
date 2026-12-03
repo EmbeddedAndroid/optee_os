@@ -112,6 +112,25 @@ void pas_iris_release_core(vaddr_t base);
 /* fw_shutdown operation: hold the core in reset */
 TEE_Result pas_iris_fw_shutdown(struct qcom_pas_data *data);
 
+/*
+ * Operations for a core whose reset Linux asserts after a shutdown or a
+ * suspend. @release programs the CP layout for a firmware of @fw_size bytes
+ * and the secure session of the SoC, then takes the core out of reset.
+ *
+ * fw_start: fail unless the core is in reset, fill the seed, release
+ */
+TEE_Result pas_iris_start_from_reset(struct qcom_pas_data *data,
+				     TEE_Result (*release)(vaddr_t base,
+							   size_t fw_size));
+
+/* Power on: release a loaded firmware only if the core is in reset */
+TEE_Result pas_iris_resume_from_reset(struct qcom_pas_data *data,
+				      TEE_Result (*release)(vaddr_t base,
+							    size_t fw_size));
+
+/* fw_shutdown and power off operation: leave the reset to Linux */
+TEE_Result pas_iris_leave_reset_to_linux(struct qcom_pas_data *data);
+
 /* SS_TZ block writes, for the secure session sequence of a SoC */
 
 /* Clear the CP override and the overrides of stream IDs 0x0 to 0x10 */
