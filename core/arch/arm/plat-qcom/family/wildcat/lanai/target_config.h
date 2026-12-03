@@ -61,4 +61,11 @@
 #define IRIS_BASE			UL(0x0aa00000)
 #define IRIS_SIZE			UL(0x000f0000)
 
+/* Adreno GPU, up to the GMU CX broadcast registers */
+#define GPU_BASE			UL(0x03d00000)
+#define GPU_SIZE			UL(0x00082000)
+/* GMU CX BCL broadcast ID, which the zap shader start sets */
+#define GPU_GMU_CX_CBCAST_BCL_ID	0x81010
+#define GPU_BCL_ID			0x400
+
 #endif /* TARGET_CONFIG_H */
