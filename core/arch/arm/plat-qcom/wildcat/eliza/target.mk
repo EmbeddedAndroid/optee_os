@@ -23,6 +23,15 @@ endif
 $(call force,CFG_QCOM_CSRNG,y)
 $(call force,CFG_WITH_SOFTWARE_PRNG,n)
 
+# The secure streams of the codec and the camera, parked at boot and
+# mapped per buffer through the device permissions PTA
+ifeq ($(CFG_CORE_DYN_PROTMEM),y)
+CFG_QCOM_SMMU_DEVPERM ?= y
+endif
+ifeq ($(CFG_QCOM_SMMU_DEVPERM),y)
+CFG_EMBED_DTB_SOURCE_FILE ?= qcom-eliza.dts
+endif
+
 CFG_DRIVERS_CLK ?= y
 CFG_DRIVERS_QCOM_CLK ?= y
 
