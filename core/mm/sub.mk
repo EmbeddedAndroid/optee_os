@@ -10,5 +10,6 @@ srcs-y += phys_mem.c
 ifneq ($(CFG_CORE_FFA),y)
 srcs-$(CFG_CORE_DYN_SHM) += mobj_dyn_shm.c
 endif
+srcs-$(CFG_CORE_DYN_PROTMEM) += protmem_lend.c
 srcs-y += boot_mem.c
 srcs-y += page_alloc.c
