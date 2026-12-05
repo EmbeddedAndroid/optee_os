@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: BSD-2-Clause
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *
+ * Only what OP-TEE uses on Qualcomm Eliza: the apps SMMU and the devices
+ * whose secure streams the secure world owns. Node paths, "iommus",
+ * "iommu-protected" and the iommu-addresses reservations are the same as
+ * in the kernel's eliza.dtsi and eliza-el2.dtso: the normal world names a
+ * device by the path of its node.
+ */
+
+/dts-v1/;
+
+/ {
+	model = "Qualcomm Eliza";
+	compatible = "qcom,eliza";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		reservation-iris-secure {
+			iommu-addresses = <&iris_secure_non_pixel 0x0 0x0 0x0 0x01000000>,
+					  <&iris_secure_non_pixel 0x0 0x25800000 0x0 0xba800000>;
+		};
+	};
+
+	soc@0 {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges = <0 0 0 0 0x10 0>;
+
+		video-codec@aa00000 {
+			compatible = "qcom,eliza-iris";
+			reg = <0x0 0x0aa00000 0x0 0xf0000>;
+			status = "disabled";
+
+			secure-bitstream {
+				iommus = <&apps_smmu 0x1941 0x4>;
+				iommu-protected;
+			};
+
+			iris_secure_non_pixel: secure-non-pixel {
+				iommus = <&apps_smmu 0x1944 0x0>;
+				iommu-protected;
+			};
+
+			secure-pixel {
+				iommus = <&apps_smmu 0x1943 0x0>;
+				iommu-protected;
+			};
+		};
+
+		qcom,cam-smmu {
+			msm-cam-smmu-secure {
+				iommus = <&apps_smmu 0x1810 0x420>;
+				iommu-protected;
+			};
+		};
+
+		apps_smmu: iommu@15000000 {
+			compatible = "qcom,eliza-smmu-500", "qcom,smmu-500", "arm,mmu-500";
+			reg = <0x0 0x15000000 0x0 0x100000>;
+			#iommu-cells = <2>;
+		};
+	};
+};
