@@ -6,6 +6,7 @@
 #ifndef __MM_MOBJ_H
 #define __MM_MOBJ_H
 
+#include <assert.h>
 #include <compiler.h>
 #include <mm/core_memprot.h>
 #include <mm/file.h>
@@ -21,7 +22,14 @@ enum mobj_use_case {
 	MOBJ_USE_CASE_NS_SHM,
 	MOBJ_USE_CASE_SEC_VIDEO_PLAY,
 	MOBJ_USE_CASE_TRUSTED_UI,
+	MOBJ_USE_CASE_SEC_VIDEO_RECORD,
 };
+
+/* The normal world passes OPTEE_MSG_PROTMEM_* values as use cases */
+static_assert((int)MOBJ_USE_CASE_SEC_VIDEO_PLAY ==
+	      OPTEE_MSG_PROTMEM_SECURE_VIDEO_PLAY);
+static_assert((int)MOBJ_USE_CASE_SEC_VIDEO_RECORD ==
+	      OPTEE_MSG_PROTMEM_SECURE_VIDEO_RECORD);
 
 struct mobj {
 	const struct mobj_ops *ops;
