@@ -14,6 +14,7 @@
 #include <kernel/tee_misc.h>
 #include <mm/core_mmu.h>
 #include <mm/mobj.h>
+#include <mm/protmem_lend.h>
 #include <mm/tee_pager.h>
 #include <optee_msg.h>
 #include <stdlib.h>
@@ -568,13 +569,23 @@ static TEE_Result check_reg_shm_list_conflict(paddr_t pa, paddr_size_t size)
 
 static TEE_Result protect_mem(struct mobj_protmem *m)
 {
+	TEE_Result res = TEE_SUCCESS;
+
 	if ((m->pa | m->mobj.size) & SMALL_PAGE_MASK)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	DMSG("use_case %d pa %#"PRIxPA", size %#zx",
 	     m->use_case, m->pa, m->mobj.size);
 
-	return plat_set_protmem_range(m->use_case, m->pa, m->mobj.size);
+	res = protmem_lend_add(m->use_case, m->pa, m->mobj.size);
+	if (res)
+		return res;
+	res = plat_set_protmem_range(m->use_case, m->pa, m->mobj.size);
+	if (res)
+		protmem_lend_remove(m->pa, m->mobj.size);
+	else
+		protmem_lend_commit(m->pa, m->mobj.size);
+	return res;
 }
 
 static TEE_Result restore_mem(struct mobj_protmem *m)
@@ -582,6 +593,7 @@ static TEE_Result restore_mem(struct mobj_protmem *m)
 	DMSG("use_case %d pa %#"PRIxPA", size %#zx",
 	     m->use_case, m->pa, m->mobj.size);
 
+	protmem_lend_remove(m->pa, m->mobj.size);
 	protmem_clear_range(m->pa, m->mobj.size);
 
 	return plat_set_protmem_range(MOBJ_USE_CASE_NS_SHM, m->pa,
@@ -751,6 +763,12 @@ TEE_Result mobj_protmem_release_by_cookie(uint64_t cookie)
 	 */
 	exceptions = cpu_spin_lock_xsave(&reg_shm_slist_lock);
 	rm = protmem_find_unlocked(cookie);
+	if (rm && !rm->releasing &&
+	    protmem_lend_retire(rm->pa, rm->mobj.size)) {
+		/* A device still reaches part of it */
+		cpu_spin_unlock_xrestore(&reg_shm_slist_lock, exceptions);
+		return TEE_ERROR_BUSY;
+	}
 	if (!rm || rm->releasing)
 		rm = NULL;
 	else

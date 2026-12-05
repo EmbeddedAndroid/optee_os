@@ -14,6 +14,7 @@
 #include <kernel/thread_spmc.h>
 #include <kernel/virtualization.h>
 #include <mm/mobj.h>
+#include <mm/protmem_lend.h>
 #include <sys/queue.h>
 
 /*
@@ -469,10 +470,20 @@ uint64_t mobj_ffa_get_cookie(struct mobj_ffa *mf)
 
 static TEE_Result protect_mem(struct mobj_ffa_prm *m)
 {
+	TEE_Result res = TEE_SUCCESS;
+
 	DMSG("use_case %d pa %#"PRIxPA", size %#zx cookie %#"PRIx64,
 	     m->use_case, m->pa, m->mf.mobj.size, m->mf.cookie);
 
-	return plat_set_protmem_range(m->use_case, m->pa, m->mf.mobj.size);
+	res = protmem_lend_add(m->use_case, m->pa, m->mf.mobj.size);
+	if (res)
+		return res;
+	res = plat_set_protmem_range(m->use_case, m->pa, m->mf.mobj.size);
+	if (res)
+		protmem_lend_remove(m->pa, m->mf.mobj.size);
+	else
+		protmem_lend_commit(m->pa, m->mf.mobj.size);
+	return res;
 }
 
 static TEE_Result __maybe_unused restore_mem(struct mobj_ffa_prm *m)
@@ -480,6 +491,7 @@ static TEE_Result __maybe_unused restore_mem(struct mobj_ffa_prm *m)
 	DMSG("use_case %d pa %#" PRIxPA ", size %#zx cookie %#"PRIx64,
 	     m->use_case, m->pa, m->mf.mobj.size, m->mf.cookie);
 
+	protmem_lend_remove(m->pa, m->mf.mobj.size);
 	protmem_clear_range(m->pa, m->mf.mobj.size);
 
 	return plat_set_protmem_range(MOBJ_USE_CASE_NS_SHM, m->pa,
@@ -561,6 +573,13 @@ TEE_Result mobj_ffa_sel1_spmc_reclaim(uint64_t cookie)
 		goto out;
 	}
 
+	/* A device still reaches part of it */
+	if (is_mobj_ffa_prm(&mf->mobj) &&
+	    protmem_lend_retire(to_mobj_ffa_prm(&mf->mobj)->pa,
+				mf->mobj.size)) {
+		res = TEE_ERROR_BUSY;
+		goto out;
+	}
 	if (!pop_from_list(&shm_inactive_head, cmp_ptr, (vaddr_t)mf))
 		panic();
 	if (is_mobj_ffa_prm(&mf->mobj))
