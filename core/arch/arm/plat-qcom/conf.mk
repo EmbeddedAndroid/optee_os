@@ -55,6 +55,18 @@ endif
 -include core/arch/arm/plat-qcom/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
 -include core/arch/arm/plat-qcom/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
 
+# Secure streams of devices on the apps SMMU, from the embedded DT, and
+# the device permissions PTA that maps protected buffers into them
+CFG_QCOM_SMMU_VMID_FIRST ?= 0xf0
+CFG_QCOM_SMMU_POOL_PAGES ?= 128
+ifeq ($(CFG_QCOM_SMMU_DEVPERM),y)
+$(call force,CFG_QCOM_SMMU,y)
+$(call force,CFG_DEVICE_PERMISSIONS_PTA,y)
+ifeq ($(CFG_EMBED_DTB_SOURCE_FILE),)
+$(error CFG_QCOM_SMMU_DEVPERM needs an embedded DT)
+endif
+endif
+
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Authentication flow needs larger temporary allocations.
 # Override any arch/target defaults when PAS auth is enabled.

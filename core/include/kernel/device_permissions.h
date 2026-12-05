@@ -33,6 +33,20 @@ struct devperm_backend {
 			   uint64_t *addr);
 };
 
+/*
+ * Policy for one protected device, keyed by the path of its DT node: the
+ * widest permissions (PTA_DEVPERM_*) and the protected memory use cases,
+ * a mask of BIT(enum mobj_use_case). Not a hardware fact, so not in the DT.
+ */
+struct plat_devperm_policy {
+	const char *path;
+	uint32_t perm;
+	uint32_t use_cases;
+};
+
+/* The platform's policy table, for backends that need one */
+const struct plat_devperm_policy *plat_devperm_policy(size_t *count);
+
 #ifdef CFG_DEVICE_PERMISSIONS_PTA
 TEE_Result devperm_register_backend(const struct devperm_backend *be);
 /* The PTA's commands without the session, for tests */
