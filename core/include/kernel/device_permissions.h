@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ */
+#ifndef __KERNEL_DEVICE_PERMISSIONS_H
+#define __KERNEL_DEVICE_PERMISSIONS_H
+
+#include <tee_api_defines.h>
+#include <tee_api_types.h>
+#include <types_ext.h>
+
+/*
+ * What lets a device reach memory on a platform, behind the device
+ * permissions PTA. The PTA checks the buffer (lent, use case, permission)
+ * and keeps the grants; the backend knows the devices and maps.
+ *
+ * @get_device: resolve the DT node path @path to a device ID, the widest
+ *	permissions it may get (PTA_DEVPERM_*) and the protected memory use
+ *	cases it may get, a mask of BIT(enum mobj_use_case)
+ * @map: map [@pa, @pa + @size) for the device with @perm at a device
+ *	address of the backend's choice; all or nothing
+ * @unmap: undo a map; on error the device may still reach the range
+ * @info: faults of the device since the last call, the last one's
+ *	syndrome and device address
+ */
+struct devperm_backend {
+	TEE_Result (*get_device)(const char *path, uint32_t *dev,
+				 uint32_t *perm, uint32_t *use_cases);
+	TEE_Result (*map)(uint32_t dev, paddr_t pa, size_t size, uint32_t perm,
+			  uint64_t *dev_addr);
+	TEE_Result (*unmap)(uint32_t dev, uint64_t dev_addr, size_t size);
+	TEE_Result (*info)(uint32_t dev, uint32_t *faults, uint32_t *syndrome,
+			   uint64_t *addr);
+};
+
+#ifdef CFG_DEVICE_PERMISSIONS_PTA
+TEE_Result devperm_register_backend(const struct devperm_backend *be);
+/* The PTA's commands without the session, for tests */
+TEE_Result devperm_invoke(uint32_t cmd, uint32_t ptypes,
+			  TEE_Param params[TEE_NUM_PARAMS]);
+#else
+static inline TEE_Result
+devperm_register_backend(const struct devperm_backend *be __unused)
+{
+	return TEE_ERROR_NOT_SUPPORTED;
+}
+#endif
+
+#endif /* __KERNEL_DEVICE_PERMISSIONS_H */

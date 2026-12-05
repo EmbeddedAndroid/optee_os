@@ -1435,3 +1435,15 @@ CFG_TA_LIBGCC ?= y
 # normal world.
 CFG_CORE_DYN_PROTMEM ?= n
 $(eval $(call cfg-depends-all,CFG_CORE_DYN_PROTMEM,CFG_CORE_DYN_SHM,CFG_SECURE_DATA_PATH))
+
+# CFG_DEVICE_PERMISSIONS_PTA, the device permissions pseudo TA: the REE
+# kernel asks for a device to reach a buffer of lent protected memory.
+# Needs a platform backend. CFG_DEVICE_PERMISSIONS_MOCK registers one with
+# made-up devices that maps nothing, for tests only;
+# CFG_DEVICE_PERMISSIONS_SELFTEST checks the pseudo TA against it at boot.
+CFG_DEVICE_PERMISSIONS_PTA ?= n
+$(eval $(call cfg-depends-all,CFG_DEVICE_PERMISSIONS_PTA,CFG_CORE_DYN_PROTMEM))
+CFG_DEVICE_PERMISSIONS_MOCK ?= n
+$(eval $(call cfg-depends-all,CFG_DEVICE_PERMISSIONS_MOCK,CFG_DEVICE_PERMISSIONS_PTA CFG_INSECURE))
+CFG_DEVICE_PERMISSIONS_SELFTEST ?= n
+$(eval $(call cfg-depends-all,CFG_DEVICE_PERMISSIONS_SELFTEST,CFG_DEVICE_PERMISSIONS_MOCK))
