@@ -75,3 +75,15 @@ $(call force,CFG_DT_ADDR,0)
 # Qualcomm clocks are acquired by name, not described in DT
 CFG_DRIVERS_CLK_DT ?= n
 endif
+
+# Secure streams of devices on the apps SMMU, from the embedded DT, and
+# the device permissions PTA that maps protected buffers into them
+CFG_QCOM_SMMU_VMID_FIRST ?= 0xf0
+CFG_QCOM_SMMU_POOL_PAGES ?= 128
+ifeq ($(CFG_QCOM_SMMU_DEVPERM),y)
+$(call force,CFG_QCOM_SMMU,y)
+$(call force,CFG_DEVICE_PERMISSIONS_PTA,y)
+ifeq ($(CFG_EMBED_DTB_SOURCE_FILE),)
+$(error CFG_QCOM_SMMU_DEVPERM needs an embedded DT)
+endif
+endif
