@@ -3,6 +3,7 @@ global-incdirs-y += family/$(QCOM_ARCH_FAMILY)
 global-incdirs-y += family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)
 srcs-y += main.c
 srcs-$(CFG_QCOM_DIAG_LOG) += diag_log.c
+srcs-$(CFG_QCOM_SMMU_DEVPERM) += devperm_policy.c
 ifeq ($(CFG_QCOM_XPU_PROTECT),y)
 srcs-y += xpu_policy.c
 ifeq ($(CFG_EMBED_DTB),y)
