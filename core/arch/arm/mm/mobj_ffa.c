@@ -82,6 +82,7 @@ struct mobj_ffa {
 	unsigned int inactive_refs;
 #ifdef CFG_CORE_SEL1_SPMC
 	bool registered_by_cookie;
+	struct mobj_ffa_trans trans;
 #endif
 };
 
@@ -211,7 +212,8 @@ static struct mobj_ffa *ffa_prm_new(unsigned int num_pages,
 #ifdef CFG_CORE_SEL1_SPMC
 struct mobj_ffa *mobj_ffa_sel1_spmc_new(uint64_t cookie,
 					unsigned int num_pages,
-					enum mobj_use_case use_case)
+					enum mobj_use_case use_case,
+					const struct mobj_ffa_trans *trans)
 {
 	struct mobj_ffa *m = NULL;
 	bitstr_t *shm_bits = NULL;
@@ -231,6 +233,7 @@ struct mobj_ffa *mobj_ffa_sel1_spmc_new(uint64_t cookie,
 		break;
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
 	case MOBJ_USE_CASE_TRUSTED_UI:
+	case MOBJ_USE_CASE_SEC_VIDEO_RECORD:
 		m = ffa_prm_new(num_pages, use_case);
 		break;
 	default:
@@ -241,6 +244,7 @@ struct mobj_ffa *mobj_ffa_sel1_spmc_new(uint64_t cookie,
 			virt_remove_cookie(cookie);
 		return NULL;
 	}
+	m->trans = *trans;
 
 	if (cookie != OPTEE_MSG_FMEM_INVALID_GLOBAL_ID) {
 		m->cookie = cookie;
@@ -476,6 +480,8 @@ static TEE_Result __maybe_unused restore_mem(struct mobj_ffa_prm *m)
 	DMSG("use_case %d pa %#" PRIxPA ", size %#zx cookie %#"PRIx64,
 	     m->use_case, m->pa, m->mf.mobj.size, m->mf.cookie);
 
+	protmem_clear_range(m->pa, m->mf.mobj.size);
+
 	return plat_set_protmem_range(MOBJ_USE_CASE_NS_SHM, m->pa,
 				      m->mf.mobj.size);
 }
@@ -569,6 +575,65 @@ out:
 	}
 	return res;
 }
+
+TEE_Result mobj_ffa_sel1_spmc_get_ranges(uint64_t cookie, size_t first,
+					 struct ffa_address_range *ranges,
+					 size_t *count, size_t *total,
+					 unsigned int *page_count,
+					 struct mobj_ffa_trans *trans)
+{
+	struct mobj_ffa_shm *m = NULL;
+	struct mobj_ffa *mf = NULL;
+	uint32_t exceptions = 0;
+	size_t max = *count;
+	size_t r = 0;
+	size_t s = 0;
+	size_t n = 0;
+
+	exceptions = cpu_spin_lock_xsave(&shm_lock);
+	mf = find_in_list(&shm_head, cmp_cookie, cookie);
+	if (!mf)
+		mf = find_in_list(&shm_inactive_head, cmp_cookie, cookie);
+	if (!mf) {
+		cpu_spin_unlock_xrestore(&shm_lock, exceptions);
+		return TEE_ERROR_ITEM_NOT_FOUND;
+	}
+
+	*page_count = get_page_count(mf);
+	*trans = mf->trans;
+
+	if (!is_mobj_ffa_shm(&mf->mobj)) {
+		if (!first && max)
+			ranges[0] = (struct ffa_address_range){
+				.address = to_mobj_ffa_prm(&mf->mobj)->pa,
+				.page_count = *page_count,
+			};
+		r = 1;
+	} else {
+		m = to_mobj_ffa_shm(&mf->mobj);
+		while (n < *page_count) {
+			s = n;
+			for (n++; n < *page_count; n++)
+				if (m->pages[n] !=
+				    m->pages[n - 1] + SMALL_PAGE_SIZE)
+					break;
+			if (r >= first && r - first < max)
+				ranges[r - first] = (struct ffa_address_range){
+					.address = m->pages[s],
+					.page_count = n - s,
+				};
+			r++;
+		}
+	}
+	cpu_spin_unlock_xrestore(&shm_lock, exceptions);
+
+	*total = r;
+	if (r > first)
+		*count = MIN(r - first, max);
+	else
+		*count = 0;
+	return TEE_SUCCESS;
+}
 #endif /*CFG_CORE_SEL1_SPMC*/
 
 TEE_Result mobj_ffa_unregister_by_cookie(uint64_t cookie)
@@ -626,6 +691,11 @@ TEE_Result mobj_ffa_unregister_by_cookie(uint64_t cookie)
 		goto out;
 	}
 	mf = pop_from_list(&shm_inactive_head, cmp_cookie, cookie);
+	if (is_mobj_ffa_prm(&mf->mobj)) {
+		struct mobj_ffa_prm *m = to_mobj_ffa_prm(&mf->mobj);
+
+		protmem_clear_range(m->pa, m->mf.mobj.size);
+	}
 	mobj_ffa_spmc_delete(mf);
 	thread_spmc_relinquish(cookie);
 #endif
