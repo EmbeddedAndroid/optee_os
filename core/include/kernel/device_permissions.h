@@ -10,6 +10,13 @@
 #include <types_ext.h>
 
 /*
+ * Grants held at once, all devices together. Two video streams take about
+ * 70: per stream 4 to 8 decoded frames, each also granted to the display,
+ * plus the codec's bitstream and internal buffers.
+ */
+#define DEVPERM_MAX_GRANTS	256
+
+/*
  * What lets a device reach memory on a platform, behind the device
  * permissions PTA. The PTA checks the buffer (lent, use case, permission)
  * and keeps the grants; the backend knows the devices and maps.

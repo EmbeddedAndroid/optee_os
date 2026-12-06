@@ -17,7 +17,7 @@
 #define PTA_NAME		"device_permissions.pta"
 #define MAX_PATH		256
 #define MAX_DEVICES		16
-#define MAX_GRANTS		64
+#define MAX_GRANTS		DEVPERM_MAX_GRANTS
 /* 4 GiB per grant at most */
 #define MAX_GRANT_PAGES		BIT(20)
 #define PERM_MASK		(PTA_DEVPERM_READ | PTA_DEVPERM_WRITE)
@@ -233,14 +233,24 @@ static TEE_Result info(uint32_t ptypes, TEE_Param p[TEE_NUM_PARAMS])
 static TEE_Result reset(uint32_t ptypes)
 {
 	TEE_Result res = TEE_SUCCESS;
+	uint32_t stuck = 0;
 	size_t i = 0;
 
 	if (ptypes != TEE_PARAM_TYPES(TEE_PARAM_TYPE_NONE, TEE_PARAM_TYPE_NONE,
 				      TEE_PARAM_TYPE_NONE, TEE_PARAM_TYPE_NONE))
 		return TEE_ERROR_BAD_PARAMETERS;
-	for (i = 0; i < MAX_GRANTS; i++)
-		if (grants[i].id && revoke_one(grants + i))
+	/*
+	 * Interrupts are masked and a stuck SMMU fails an unmap only after
+	 * its TLB sync timeout: one try per device, not per grant.
+	 */
+	for (i = 0; i < MAX_GRANTS; i++) {
+		if (!grants[i].id || stuck & BIT(grants[i].handle - 1))
+			continue;
+		if (revoke_one(grants + i)) {
+			stuck |= BIT(grants[i].handle - 1);
 			res = TEE_ERROR_BUSY;
+		}
+	}
 	return res;
 }
 
