@@ -32,6 +32,12 @@ ifeq ($(CFG_QCOM_SMMU_DEVPERM),y)
 CFG_EMBED_DTB_SOURCE_FILE ?= qcom-eliza.dts
 endif
 
+# The display may read protected buffers on its secure stream. Its stream
+# is parked either way. Off by default: the grant trusts the host not to
+# read the pixels back through display writeback or the CRC block, which
+# nothing here prevents (design D1/S6, open).
+CFG_QCOM_DEVPERM_DISPLAY ?= n
+
 CFG_DRIVERS_CLK ?= y
 CFG_DRIVERS_QCOM_CLK ?= y
 
