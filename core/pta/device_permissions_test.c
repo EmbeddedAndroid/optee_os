@@ -27,9 +27,10 @@ struct mock_dev {
 	uint64_t window;	/* device address of the first page */
 	unsigned int pages;	/* window size */
 	bool stuck;		/* unmap fails, as on a TLB sync timeout */
+	unsigned int tries;	/* unmaps that failed */
 	uint32_t mapped;	/* every permission the PTA mapped with */
 	uint32_t last;		/* the permission of the last mapping */
-	uint8_t used[64];
+	uint8_t used[DEVPERM_MAX_GRANTS + 1];
 	uint32_t faults;
 };
 
@@ -45,7 +46,13 @@ static struct mock_dev mock_devs[] = {
 	/* A display: reads both kinds of buffer, writes neither */
 	{ .path = "/test/dev-display", .perm = PTA_DEVPERM_READ,
 	  .use_cases = PLAY | RECORD, .window = 0x50000000, .pages = 8 },
+	/* Room for more grants than the PTA keeps */
+	{ .path = "/test/dev-many", .perm = PTA_DEVPERM_READ,
+	  .use_cases = PLAY, .window = 0x60000000,
+	  .pages = DEVPERM_MAX_GRANTS + 1 },
 };
+
+static uint32_t fill[DEVPERM_MAX_GRANTS];
 
 static TEE_Result mock_get_device(const char *path, uint32_t *dev,
 				  uint32_t *perm, uint32_t *use_cases)
@@ -91,8 +98,10 @@ static TEE_Result mock_unmap(uint32_t dev, uint64_t dev_addr, size_t size)
 {
 	struct mock_dev *d = mock_devs + dev;
 
-	if (d->stuck)
+	if (d->stuck) {
+		d->tries++;
 		return TEE_ERROR_BUSY;
+	}
 	memset(d->used + (dev_addr - d->window) / SMALL_PAGE_SIZE, 0,
 	       size / SMALL_PAGE_SIZE);
 	return TEE_SUCCESS;
@@ -203,6 +212,8 @@ static void run(void)
 	const paddr_t record = (paddr_t)RECORD_PFN << SMALL_PAGE_SHIFT;
 	TEE_Param p[TEE_NUM_PARAMS] = { };
 	uint32_t rw = 0, r = 0, small = 0, stuck = 0, disp = 0, perm = 0, h = 0;
+	uint32_t many = 0, n = 0, t = 0;
+	TEE_Result res = TEE_SUCCESS;
 	uint32_t g1 = 0, g2 = 0, g3 = 0, g4 = 0, g = 0;
 	uint64_t a1 = 0, a = 0;
 	enum mobj_use_case uc = MOBJ_USE_CASE_NS_SHM;
@@ -232,6 +243,7 @@ static void run(void)
 	CHECK(get("/test/dev-stuck", &stuck, &perm) == TEE_SUCCESS);
 	CHECK(get("/test/dev-display", &disp, &perm) == TEE_SUCCESS &&
 	      perm == PTA_DEVPERM_READ);
+	CHECK(get("/test/dev-many", &many, &perm) == TEE_SUCCESS);
 
 	/* Grants and their refusals */
 	CHECK(grant(rw, RW, PLAY_PFN, 4, &a1, &g1) == TEE_SUCCESS &&
@@ -285,6 +297,21 @@ static void run(void)
 	      a == 0x10000000);
 	CHECK(revoke(rw, g) == TEE_SUCCESS);
 
+	/* The table fills: r holds one grant, the rest go to dev-many */
+	for (n = 0; n < DEVPERM_MAX_GRANTS; n++) {
+		res = grant(many, PTA_DEVPERM_READ, PLAY_PFN, 1, &a, fill + n);
+		if (res)
+			break;
+	}
+	CHECK(n == DEVPERM_MAX_GRANTS - 1 && res == TEE_ERROR_OUT_OF_MEMORY);
+	CHECK(live(many) == n && live(r) == 1);
+	CHECK(revoke(many, fill[0]) == TEE_SUCCESS);
+	CHECK(grant(many, PTA_DEVPERM_READ, PLAY_PFN, 1, &a, fill) ==
+	      TEE_SUCCESS);
+	while (n && revoke(many, fill[n - 1]) == TEE_SUCCESS)
+		n--;
+	CHECK(!n && live(many) == 0);
+
 	/* Reclaim once free; a range being reclaimed takes no grant */
 	CHECK(protmem_lend_retire(play, 16 * SMALL_PAGE_SIZE) == TEE_SUCCESS);
 	CHECK(grant(rw, RW, PLAY_PFN, 1, &a, &g) == TEE_ERROR_ACCESS_DENIED);
@@ -303,12 +330,15 @@ static void run(void)
 	CHECK(grant(stuck, RW, RECORD_PFN + 1, 1, &a, &g) == TEE_SUCCESS);
 	CHECK(revoke(stuck, g) == TEE_ERROR_BUSY);
 	CHECK(live(stuck) == 1);
+	CHECK(grant(stuck, RW, RECORD_PFN + 2, 1, &a, &g) == TEE_SUCCESS);
 
-	/* RESET revokes what it can */
+	/* RESET revokes what it can, trying a stuck device once */
+	t = mock_devs[3].tries;
 	CHECK(devperm_invoke(PTA_DEVPERM_CMD_RESET,
 			     TEE_PARAM_TYPES(NONE, NONE, NONE, NONE), p) ==
 	      TEE_ERROR_BUSY);
-	CHECK(live(small) == 0 && live(r) == 0 && live(stuck) == 1);
+	CHECK(live(small) == 0 && live(r) == 0 && live(stuck) == 2);
+	CHECK(mock_devs[3].tries == t + 1);
 	CHECK(protmem_lend_retire(play, 16 * SMALL_PAGE_SIZE) == TEE_SUCCESS);
 	CHECK(protmem_lend_retire(record, 4 * SMALL_PAGE_SIZE) ==
 	      TEE_ERROR_BUSY);
