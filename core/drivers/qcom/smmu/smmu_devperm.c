@@ -43,7 +43,8 @@ struct dev {
 	/* Ranges of the window the device must not use */
 	struct extent holes[MAX_HOLES];
 	struct extent used[MAX_EXTENTS];
-	uint32_t faults;
+	uint32_t faults;	/* since the last INFO */
+	uint32_t seen;		/* since boot, for the log */
 	uint32_t last_fsr;
 	uint64_t last_far;
 };
@@ -138,6 +139,27 @@ static TEE_Result smmu_get_device(const char *path, uint32_t *id,
 	return TEE_ERROR_ITEM_NOT_FOUND;
 }
 
+/*
+ * The bank keeps the first fault until it is cleared, so this counts the
+ * polls that found one and logs at most one line per map, unmap or INFO
+ * however often the device faulted in between.
+ */
+static void poll_fault(struct dev *d)
+{
+	uint32_t fsr = 0;
+	uint64_t far = 0;
+
+	qcom_smmu_read_fault(d->stream, &fsr, &far);
+	if (!fsr)
+		return;
+	d->faults++;
+	d->seen++;
+	d->last_fsr = fsr;
+	d->last_far = far;
+	EMSG("qcom-smmu: sid %#"PRIx32" fault %"PRIu32": fsr %#"PRIx32
+	     " far %#"PRIx64, d->smr & 0xffff, d->seen, fsr, far);
+}
+
 static TEE_Result smmu_map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
 			   uint64_t *dev_addr)
 {
@@ -152,6 +174,7 @@ static TEE_Result smmu_map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
 	if (perm & PTA_DEVPERM_WRITE)
 		prot |= QCOM_SMMU_WRITE;
 
+	poll_fault(d);
 	/* The normal world must not have changed what parks the stream */
 	res = qcom_smmu_verify(d->stream);
 	if (res)
@@ -171,6 +194,7 @@ static TEE_Result smmu_unmap(uint32_t id, uint64_t dev_addr, size_t size)
 
 	if (id >= nr_devs || !devs[id].stream)
 		return TEE_ERROR_BAD_PARAMETERS;
+	poll_fault(devs + id);
 	res = qcom_smmu_unmap(devs[id].stream, dev_addr, size);
 	if (!res)
 		window_free(devs + id, dev_addr);
@@ -181,18 +205,10 @@ static TEE_Result smmu_info(uint32_t id, uint32_t *faults, uint32_t *syndrome,
 			    uint64_t *addr)
 {
 	struct dev *d = devs + id;
-	uint32_t fsr = 0;
-	uint64_t far = 0;
 
 	if (id >= nr_devs || !d->stream)
 		return TEE_ERROR_BAD_PARAMETERS;
-	/* The bank keeps the first fault until it is cleared */
-	qcom_smmu_read_fault(d->stream, &fsr, &far);
-	if (fsr) {
-		d->faults++;
-		d->last_fsr = fsr;
-		d->last_far = far;
-	}
+	poll_fault(d);
 	*faults = d->faults;
 	*syndrome = d->last_fsr;
 	*addr = d->last_far;
