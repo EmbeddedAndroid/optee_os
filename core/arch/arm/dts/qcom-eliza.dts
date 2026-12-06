@@ -55,6 +55,27 @@
 			};
 		};
 
+		display-subsystem@ae00000 {
+			compatible = "qcom,eliza-mdss";
+			reg = <0x0 0x0ae00000 0x0 0x1000>;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			status = "disabled";
+
+			display-controller@ae01000 {
+				compatible = "qcom,eliza-dpu";
+				reg = <0x0 0x0ae01000 0x0 0x93000>,
+				      <0x0 0x0aeb0000 0x0 0x3000>;
+				status = "disabled";
+
+				secure-fetch {
+					iommus = <&apps_smmu 0x801 0x0>;
+					iommu-protected;
+				};
+			};
+		};
+
 		qcom,cam-smmu {
 			msm-cam-smmu-secure {
 				iommus = <&apps_smmu 0x1810 0x420>;
