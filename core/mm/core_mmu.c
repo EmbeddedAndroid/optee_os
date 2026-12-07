@@ -521,6 +521,7 @@ void core_mmu_set_discovered_nsec_ddr(struct core_mmu_phys_mem *start,
 		case MEM_AREA_RAM_NSEC:
 		case MEM_AREA_RES_VASPACE:
 		case MEM_AREA_SHM_VASPACE:
+		case MEM_AREA_PROTMEM_VASPACE:
 		case MEM_AREA_TS_VASPACE:
 		case MEM_AREA_PAGER_VASPACE:
 		case MEM_AREA_NEX_DYN_VASPACE:
@@ -909,6 +910,7 @@ uint32_t core_mmu_type_to_attr(enum teecore_memtypes t)
 		return attr | TEE_MATTR_SECURE | TEE_MATTR_PR | cached;
 	case MEM_AREA_RES_VASPACE:
 	case MEM_AREA_SHM_VASPACE:
+	case MEM_AREA_PROTMEM_VASPACE:
 		return 0;
 	case MEM_AREA_PAGER_VASPACE:
 		return TEE_MATTR_SECURE;
@@ -1230,6 +1232,9 @@ static void collect_mem_ranges(struct memory_map *mem_map)
 
 	add_va_space(mem_map, MEM_AREA_RES_VASPACE, CFG_RESERVED_VASPACE_SIZE);
 	add_va_space(mem_map, MEM_AREA_SHM_VASPACE, SHM_VASPACE_SIZE);
+	if (IS_ENABLED(CFG_CORE_DYN_PROTMEM))
+		add_va_space(mem_map, MEM_AREA_PROTMEM_VASPACE,
+			     CORE_MMU_PGDIR_SIZE);
 	if (IS_ENABLED(CFG_DYN_CONFIG)) {
 		if (IS_ENABLED(CFG_NS_VIRTUALIZATION))
 			add_va_space(mem_map, MEM_AREA_NEX_DYN_VASPACE,
@@ -1604,6 +1609,7 @@ static void check_mem_map(struct memory_map *mem_map)
 		case MEM_AREA_ROM_SEC:
 		case MEM_AREA_RES_VASPACE:
 		case MEM_AREA_SHM_VASPACE:
+		case MEM_AREA_PROTMEM_VASPACE:
 		case MEM_AREA_PAGER_VASPACE:
 		case MEM_AREA_NEX_DYN_VASPACE:
 		case MEM_AREA_TEE_DYN_VASPACE:
@@ -1828,6 +1834,7 @@ enum teecore_memtypes core_mmu_get_type_by_pa(paddr_t pa)
 	/* VA spaces have no valid PAs in the memory map */
 	if (!map || map->type == MEM_AREA_RES_VASPACE ||
 	    map->type == MEM_AREA_SHM_VASPACE ||
+	    map->type == MEM_AREA_PROTMEM_VASPACE ||
 	    map->type == MEM_AREA_TEE_DYN_VASPACE ||
 	    map->type == MEM_AREA_NEX_DYN_VASPACE)
 		return MEM_AREA_MAXTYPE;
@@ -2156,6 +2163,40 @@ err:
 		core_mmu_unmap_pages(vstart, i);
 
 	return ret;
+}
+
+void core_mmu_alloc_page_tables(vaddr_t vstart, size_t num_pages,
+				enum teecore_memtypes memtype)
+{
+	vaddr_t vend = vstart + num_pages * SMALL_PAGE_SIZE;
+	struct core_mmu_table_info tbl_info = { };
+	bool secure = core_mmu_type_to_attr(memtype) & TEE_MATTR_SECURE;
+	struct tee_mmap_region *mm = NULL;
+	uint32_t exceptions = 0;
+	vaddr_t vaddr = vstart;
+	unsigned int idx = 0;
+
+	exceptions = mmu_lock();
+
+	mm = find_map_by_va((void *)vstart);
+	if (!mm || !num_pages || !va_is_in_map(mm, vend - 1) ||
+	    !core_mmu_is_dynamic_vaspace(mm))
+		panic();
+
+	while (vaddr < vend) {
+		if (!core_mmu_find_table(NULL, vaddr, UINT_MAX, &tbl_info))
+			panic();
+		if (tbl_info.shift == SMALL_PAGE_SHIFT) {
+			vaddr = tbl_info.va_base +
+				tbl_info.num_entries * SMALL_PAGE_SIZE;
+			continue;
+		}
+		idx = core_mmu_va2idx(&tbl_info, vaddr);
+		if (!core_mmu_entry_to_finer_grained(&tbl_info, idx, secure))
+			panic();
+	}
+
+	mmu_unlock(exceptions);
 }
 
 TEE_Result core_mmu_map_contiguous_pages(vaddr_t vstart, paddr_t pstart,
@@ -2731,6 +2772,7 @@ void *phys_to_virt(paddr_t pa, enum teecore_memtypes m, size_t len)
 		va = phys_to_virt_tee_ram(pa, len);
 		break;
 	case MEM_AREA_SHM_VASPACE:
+	case MEM_AREA_PROTMEM_VASPACE:
 	case MEM_AREA_NEX_DYN_VASPACE:
 	case MEM_AREA_TEE_DYN_VASPACE:
 		/* Find VA from PA in dynamic SHM is not yet supported */
