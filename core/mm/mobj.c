@@ -17,6 +17,7 @@
 #include <mm/tee_pager.h>
 #include <optee_msg.h>
 #include <stdlib.h>
+#include <string_ext.h>
 #include <tee_api_types.h>
 #include <types_ext.h>
 #include <util.h>
@@ -545,6 +546,53 @@ TEE_Result __weak plat_set_protmem_range(enum mobj_use_case use_case __unused,
 	return TEE_SUCCESS;
 }
 #endif /*defined(CFG_INSECURE)*/
+
+/* Start of MEM_AREA_PROTMEM_VASPACE, where protected memory is cleared */
+static vaddr_t protmem_clear_va;
+static unsigned int protmem_clear_lock = SPINLOCK_UNLOCK;
+
+static TEE_Result protmem_clear_init(void)
+{
+	vaddr_t end = 0;
+	vaddr_t va = 0;
+
+	core_mmu_get_mem_by_type(MEM_AREA_PROTMEM_VASPACE, &va, &end);
+	assert(end - va == CORE_MMU_PGDIR_SIZE);
+	core_mmu_alloc_page_tables(va, CORE_MMU_PGDIR_SIZE / SMALL_PAGE_SIZE,
+				   MEM_AREA_RAM_SEC);
+	protmem_clear_va = va;
+
+	return TEE_SUCCESS;
+}
+preinit_late(protmem_clear_init);
+
+void protmem_clear_range(paddr_t pa, paddr_size_t sz)
+{
+	vaddr_t va = protmem_clear_va;
+	uint32_t exceptions = 0;
+	size_t n = 0;
+
+	assert(!((pa | sz) & SMALL_PAGE_MASK));
+
+	while (sz) {
+		n = MIN(sz, CORE_MMU_PGDIR_SIZE);
+		exceptions = cpu_spin_lock_xsave(&protmem_clear_lock);
+		/*
+		 * Secure attributes as in the TA mapping of protected
+		 * memory, so the maintenance reaches the TA's cache lines.
+		 */
+		if (core_mmu_map_contiguous_pages(va, pa, n / SMALL_PAGE_SIZE,
+						  MEM_AREA_RAM_SEC))
+			panic();
+		memzero_dc((void *)va, n);
+		if (cache_op_inner(DCACHE_AREA_CLEAN_INV, (void *)va, n))
+			panic();
+		core_mmu_unmap_pages(va, n / SMALL_PAGE_SIZE);
+		cpu_spin_unlock_xrestore(&protmem_clear_lock, exceptions);
+		pa += n;
+		sz -= n;
+	}
+}
 
 TEE_Result __weak plat_get_protmem_config(enum mobj_use_case use_case,
 					  size_t *min_mem_sz,
