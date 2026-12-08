@@ -160,6 +160,13 @@ static void poll_fault(struct dev *d)
 	     " far %#"PRIx64, d->smr & 0xffff, d->seen, fsr, far);
 }
 
+static TEE_Result smmu_allow(uint32_t id, enum mobj_use_case uc)
+{
+	const struct plat_devperm_policy *p = devs[id].policy;
+
+	return p->allow ? p->allow(uc) : TEE_SUCCESS;
+}
+
 static TEE_Result smmu_map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
 			   uint64_t *dev_addr)
 {
@@ -218,6 +225,7 @@ static TEE_Result smmu_info(uint32_t id, uint32_t *faults, uint32_t *syndrome,
 
 static const struct devperm_backend smmu_backend = {
 	.get_device = smmu_get_device,
+	.allow = smmu_allow,
 	.map = smmu_map,
 	.unmap = smmu_unmap,
 	.info = smmu_info,

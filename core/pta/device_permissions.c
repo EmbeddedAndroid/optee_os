@@ -153,6 +153,11 @@ static TEE_Result grant(uint32_t ptypes, TEE_Param p[TEE_NUM_PARAMS])
 		res = TEE_ERROR_ACCESS_DENIED;
 		goto err;
 	}
+	if (backend->allow) {
+		res = backend->allow(d->dev, uc);
+		if (res)
+			goto err;
+	}
 	res = backend->map(d->dev, pa, size, perm, &dev_addr);
 	/* Undoing it failed: the device may still reach it, the pin stays */
 	if (res == TEE_ERROR_TARGET_DEAD)
