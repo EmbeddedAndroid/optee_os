@@ -32,6 +32,7 @@ struct mock_dev {
 	uint32_t last;		/* the permission of the last mapping */
 	uint8_t used[DEVPERM_MAX_GRANTS + 1];
 	uint32_t faults;
+	uint32_t refuse;	/* use cases not allowed now */
 	bool dead;		/* map fails and cannot be undone */
 };
 
@@ -69,6 +70,12 @@ static TEE_Result mock_get_device(const char *path, uint32_t *dev,
 		}
 	}
 	return TEE_ERROR_ITEM_NOT_FOUND;
+}
+
+static TEE_Result mock_allow(uint32_t dev, enum mobj_use_case uc)
+{
+	return mock_devs[dev].refuse & BIT(uc) ? TEE_ERROR_ACCESS_DENIED :
+						 TEE_SUCCESS;
 }
 
 /* First fit, page granular, contiguous */
@@ -122,6 +129,7 @@ static TEE_Result mock_info(uint32_t dev, uint32_t *faults, uint32_t *syndrome,
 
 static const struct devperm_backend mock_backend = {
 	.get_device = mock_get_device,
+	.allow = mock_allow,
 	.map = mock_map,
 	.unmap = mock_unmap,
 	.info = mock_info,
@@ -294,6 +302,15 @@ static void run(void)
 	CHECK(revoke(disp, g) == TEE_SUCCESS);
 	CHECK(revoke(disp, g4) == TEE_SUCCESS);
 	CHECK(live(disp) == 0 && mock_devs[4].mapped == PTA_DEVPERM_READ);
+
+	/* The backend refuses one use case for now; the other still works */
+	mock_devs[4].refuse = PLAY;
+	CHECK(grant(disp, PTA_DEVPERM_READ, PLAY_PFN + 8, 1, &a, &g) ==
+	      TEE_ERROR_ACCESS_DENIED && live(disp) == 0);
+	CHECK(grant(disp, PTA_DEVPERM_READ, RECORD_PFN + 2, 1, &a, &g) ==
+	      TEE_SUCCESS);
+	CHECK(revoke(disp, g) == TEE_SUCCESS);
+	mock_devs[4].refuse = 0;
 
 	/* The window space came back */
 	CHECK(grant(rw, RW, PLAY_PFN, 1, &a, &g) == TEE_SUCCESS &&
