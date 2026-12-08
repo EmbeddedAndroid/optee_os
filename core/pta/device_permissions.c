@@ -154,6 +154,9 @@ static TEE_Result grant(uint32_t ptypes, TEE_Param p[TEE_NUM_PARAMS])
 		goto err;
 	}
 	res = backend->map(d->dev, pa, size, perm, &dev_addr);
+	/* Undoing it failed: the device may still reach it, the pin stays */
+	if (res == TEE_ERROR_TARGET_DEAD)
+		return res;
 	if (res)
 		goto err;
 
