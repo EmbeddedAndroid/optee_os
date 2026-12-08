@@ -391,8 +391,10 @@ TEE_Result qcom_smmu_map(struct qcom_smmu_stream *s, uint64_t iova,
 		a += SMALL_PAGE_SIZE;
 	}
 	/* Undo only what this call mapped */
-	if (res && a > iova && unmap_locked(s, iova, a))
+	if (res && a > iova && unmap_locked(s, iova, a)) {
 		s->dead = true;
+		res = TEE_ERROR_TARGET_DEAD;
+	}
 out:
 	cpu_spin_unlock_xrestore(&smmu->lock, exc);
 	return res;

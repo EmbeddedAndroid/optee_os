@@ -25,7 +25,8 @@
  *	permissions it may get (PTA_DEVPERM_*) and the protected memory use
  *	cases it may get, a mask of BIT(enum mobj_use_case)
  * @map: map [@pa, @pa + @size) for the device with @perm at a device
- *	address of the backend's choice; all or nothing
+ *	address of the backend's choice; all or nothing, except that after
+ *	TEE_ERROR_TARGET_DEAD the device may still reach the range
  * @unmap: undo a map; on error the device may still reach the range
  * @info: faults of the device since the last call, the last one's
  *	syndrome and device address

@@ -32,6 +32,7 @@ struct mock_dev {
 	uint32_t last;		/* the permission of the last mapping */
 	uint8_t used[DEVPERM_MAX_GRANTS + 1];
 	uint32_t faults;
+	bool dead;		/* map fails and cannot be undone */
 };
 
 static struct mock_dev mock_devs[] = {
@@ -79,6 +80,8 @@ static TEE_Result mock_map(uint32_t dev, paddr_t pa __unused, size_t size,
 	unsigned int i = 0;
 	unsigned int j = 0;
 
+	if (d->dead)
+		return TEE_ERROR_TARGET_DEAD;
 	for (i = 0; i + n <= d->pages; i++) {
 		for (j = 0; j < n && !d->used[i + j]; j++)
 			;
@@ -311,6 +314,15 @@ static void run(void)
 	while (n && revoke(many, fill[n - 1]) == TEE_SUCCESS)
 		n--;
 	CHECK(!n && live(many) == 0);
+
+	/* A map that cannot be undone keeps the buffer pinned */
+	mock_devs[4].dead = true;
+	CHECK(grant(disp, PTA_DEVPERM_READ, PLAY_PFN, 1, &a, &g) ==
+	      TEE_ERROR_TARGET_DEAD && live(disp) == 0);
+	mock_devs[4].dead = false;
+	CHECK(protmem_lend_retire(play, 16 * SMALL_PAGE_SIZE) ==
+	      TEE_ERROR_BUSY);
+	protmem_lend_unpin(play, SMALL_PAGE_SIZE);
 
 	/* Reclaim once free; a range being reclaimed takes no grant */
 	CHECK(protmem_lend_retire(play, 16 * SMALL_PAGE_SIZE) == TEE_SUCCESS);
