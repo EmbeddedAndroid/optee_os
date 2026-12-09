@@ -16,3 +16,12 @@ CFG_TA_RAM_VA_SIZE ?= 0x01c00000
 
 $(call force,CFG_QCOM_CSRNG,y)
 $(call force,CFG_WITH_SOFTWARE_PRNG,n)
+
+# When enabled, CFG_QCOM_TME_INTF enables the TME interface. OP-TEE is the
+# SPMC on Eliza, so it sends the messages over its own mailbox to the TME.
+# Nothing uses it yet, so it is off by default.
+CFG_QCOM_TME_INTF ?= n
+ifeq ($(CFG_QCOM_TME_INTF),y)
+$(call force,CFG_QCBOR,y)
+$(call force,CFG_QCOM_TME_MBOX,y)
+endif
