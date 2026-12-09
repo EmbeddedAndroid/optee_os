@@ -43,6 +43,11 @@ CFG_DRIVERS_QCOM_CLK ?= y
 
 CFG_QCOM_PAS_PTA ?= y
 
+# OP-TEE programs the stage 2 of the ADSP, CDSP and iris firmware streams
+# on apps_smmu itself, directly above the secure device streams (the host
+# DT then carries none of their iommus).
+CFG_QCOM_PAS_FW_SMMU ?= n
+
 # The camera ICP can be left out of the PAS pseudo-TA.
 CFG_QCOM_PAS_CAMERA ?= y
 

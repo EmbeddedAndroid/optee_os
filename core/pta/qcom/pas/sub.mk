@@ -7,3 +7,4 @@ srcs-$(CFG_QCOM_PAS_AUTH) += pas_auth.c
 incdirs-y += .
 incdirs-y += platform/
 subdirs-y += platform/$(PLATFORM_FLAVOR)
+srcs-$(CFG_QCOM_PAS_FW_SMMU) += pas_fw_smmu.c
