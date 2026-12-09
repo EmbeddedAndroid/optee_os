@@ -6,6 +6,7 @@ srcs-y += pas_gpu.c
 srcs-y += pas_iris.c
 srcs-$(CFG_QCOM_CHIPINFO) += pas_q6ss.c
 srcs-$(CFG_QCOM_PAS_AUTH) += pas_auth.c
+srcs-$(CFG_QCOM_XPU_TFA) += pas_xpu.c
 incdirs-y += .
 incdirs-y += platform/
 subdirs-y += platform/$(QCOM_SOC)
