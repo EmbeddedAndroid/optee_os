@@ -84,6 +84,7 @@ static void run(vaddr_t b)
 	struct qcom_smmu_stream *s2 = NULL;
 	struct qcom_smmu *smmu = NULL;
 	struct qcom_smmu *other = NULL;
+	unsigned int intact = 0;
 	size_t base_used = 0;
 
 	io_write32(b + GR0_IDR0, 16);
@@ -211,6 +212,20 @@ static void run(vaddr_t b)
 	CHECK(qcom_smmu_verify(s2) == TEE_ERROR_BAD_STATE);
 	io_write32(b + GR1_CBAR(5), 0x10);
 	CHECK(qcom_smmu_verify(s0) == TEE_ERROR_BAD_STATE);
+
+	/* Rearm: refused in global bypass, then everything programmed again */
+	io_write32(b + GR0_SCR0, BIT32(21) | BIT32(0));
+	CHECK(qcom_smmu_rearm(s1, &intact) == TEE_ERROR_BAD_STATE);
+	io_write32(b + GR0_SCR0, BIT32(21));
+	io_write32(b + GR0_S2CR(13), SHIFT_U32(1, 16));
+	CHECK(qcom_smmu_rearm(s1, &intact) == TEE_SUCCESS && intact == 1);
+	CHECK(rd(b, GR0_S2CR(13)) == 6 && rd(b, GR0_S2CR(14)) == 6);
+	CHECK(rd(b, GR0_SMR(13)) == (VALID | SMR(0x1944, 0)));
+	CHECK(qcom_smmu_verify(s1) == TEE_SUCCESS);
+	/* Its stage 2 was kept */
+	CHECK(maps(s1, 0x40000000, 0x81000000, rw));
+	CHECK(qcom_smmu_rearm(s0, &intact) == TEE_SUCCESS && intact == 1);
+	CHECK(rd(b, GR1_CBAR(5)) == 0xf0);
 
 	/*
 	 * Register windows: device memory, never without an access right.

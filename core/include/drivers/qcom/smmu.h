@@ -90,6 +90,15 @@ TEE_Result qcom_smmu_iova_to_phys(struct qcom_smmu_stream *s, uint64_t iova,
 void qcom_smmu_read_fault(struct qcom_smmu_stream *s, uint32_t *fsr,
 			  uint64_t *far);
 
+/*
+ * Program the stream's groups and bank again, keeping its stage 2, for a
+ * stream whose owner reprograms it each time the device starts: without
+ * a hypervisor the host SMMU driver takes the valid groups it finds at
+ * probe over (as bypass). @intact: how many groups still held what was
+ * programmed. TEE_ERROR_BAD_STATE while the SMMU is in global bypass.
+ */
+TEE_Result qcom_smmu_rearm(struct qcom_smmu_stream *s, unsigned int *intact);
+
 /* Table pages in use, for tests */
 size_t qcom_smmu_pool_used(struct qcom_smmu *smmu);
 

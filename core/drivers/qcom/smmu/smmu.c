@@ -636,3 +636,32 @@ size_t qcom_smmu_pool_used(struct qcom_smmu *smmu)
 {
 	return smmu->pool_used;
 }
+
+TEE_Result qcom_smmu_rearm(struct qcom_smmu_stream *s, unsigned int *intact)
+{
+	struct qcom_smmu *smmu = s->smmu;
+	TEE_Result res = TEE_SUCCESS;
+	unsigned int n = 0;
+	uint32_t exc = 0;
+
+	*intact = 0;
+	exc = cpu_spin_lock_xsave(&smmu->lock);
+	if (io_read32(smmu->gr0 + GR0_SCR0) & SCR0_CLIENTPD) {
+		res = TEE_ERROR_BAD_STATE;
+		goto out;
+	}
+	for (n = 0; n < s->nr_smr; n++) {
+		if (io_read32(smmu->gr0 + GR0_SMR(s->smr0 + n)) ==
+		    (SMR_VALID | s->smr[n]) &&
+		    io_read32(smmu->gr0 + GR0_S2CR(s->smr0 + n)) ==
+		    SHIFT_U32(S2CR_TYPE_TRANS, S2CR_TYPE_SHIFT) + s->cb)
+			(*intact)++;
+		/* Unmatched while the bank is reprogrammed, never bypass */
+		io_write32(smmu->gr0 + GR0_SMR(s->smr0 + n), 0);
+	}
+	park(smmu, s);
+	s->dead = false;
+out:
+	cpu_spin_unlock_xrestore(&smmu->lock, exc);
+	return res;
+}
