@@ -6,7 +6,10 @@
 #ifndef TARGET_CONFIG_H
 #define TARGET_CONFIG_H
 
-/* X1E80100 (Hamoa): debug UART uart21 (QUPV3_2 SE5), GIC-700 */
+/*
+ * X1E80100 (Hamoa) and X1P42100 (Purwa): debug UART uart21 (QUPV3_2 SE5),
+ * GIC-700
+ */
 #define GENI_UART_REG_BASE		UL(0x894000)
 
 #define GICD_BASE			UL(0x17000000)
