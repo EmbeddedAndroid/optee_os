@@ -32,7 +32,7 @@ supported-ta-targets ?= ta_arm64
 # Architecture family mapping
 HOYA_ARCH_CHIPSETS := kodiak lemans monaco talos
 BOBCAT_ARCH_CHIPSETS := ipq96xx ipq52xx
-WILDCAT_ARCH_CHIPSETS := nord cacao eliza lanai kailua pakala hamoa purwa glymur mahua
+WILDCAT_ARCH_CHIPSETS := nord cacao eliza lanai kailua pakala hamoa purwa glymur mahua kaanapali
 BRUIN_ARCH_CHIPSETS := shikra agatti
 
 ifneq (,$(filter $(PLATFORM_FLAVOR),$(HOYA_ARCH_CHIPSETS)))
