@@ -307,6 +307,9 @@ static void probe_smmu(void *fdt, int smmu_node)
 	}
 	for (i = 0; i < n; i++)
 		devs[idx[i]].stream = qcom_smmu_get_stream(smmu, i);
+	if (qcom_smmu_publish(smmu))
+		EMSG("qcom-smmu: %#"PRIxPA": slice not published",
+		     fdt_reg_base_address(fdt, smmu_node));
 }
 
 static TEE_Result qcom_smmu_devperm_init(void)

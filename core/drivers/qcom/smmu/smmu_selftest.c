@@ -84,6 +84,7 @@ static void run(vaddr_t b)
 	struct qcom_smmu_stream *s2 = NULL;
 	struct qcom_smmu *smmu = NULL;
 	struct qcom_smmu *other = NULL;
+	uint32_t out[4] = { };
 	unsigned int intact = 0;
 	size_t base_used = 0;
 
@@ -242,6 +243,58 @@ static void run(vaddr_t b)
 	      TEE_ERROR_BAD_PARAMETERS);
 	CHECK(unmapped(s1, 0x40101000));
 
+	/* The slice as the hypervisor sees it: nothing merges here */
+	CHECK(qcom_smmu_slice_entry(smmu, 0, out) == TEE_SUCCESS);
+	CHECK(out[2] == (12 | SHIFT_U32(4, 16)) &&
+	      out[3] == (5 | SHIFT_U32(3, 16)));
+	CHECK(qcom_smmu_slice_entry(smmu, 1, out) == TEE_SUCCESS);
+	CHECK(out[0] == (0xf0 | SHIFT_U32(3, 16)) && out[1] == 4);
+	CHECK(qcom_smmu_slice_entry(smmu, 2 + 3, out) == TEE_SUCCESS);
+	CHECK(qcom_smmu_slice_entry(smmu, 2 + 4, out) ==
+	      TEE_ERROR_ITEM_NOT_FOUND);
+}
+
+/*
+ * The Eliza slice with the firmware streams: iris firmware 0x1942 and the
+ * iris pixel stream 0x1943 are reported as one match, the ADSP pair is not
+ * (0x1000 and 0x100c differ in two bits; masking them would catch the
+ * host's 0x1004 and 0x1008)
+ */
+static void run_slice(vaddr_t b)
+{
+	static const struct qcom_smmu_stream_desc desc[] = {
+		{ .smr = { SMR(0x1943, 0) }, .nr_smr = 1 },
+		{ .smr = { SMR(0x1000, 0), SMR(0x100c, 0) }, .nr_smr = 2,
+		  .tag = 1 },
+		{ .smr = { SMR(0x1942, 0) }, .nr_smr = 1, .tag = 9 },
+	};
+	struct qcom_smmu *smmu = NULL;
+	uint32_t out[4] = { };
+	uint32_t seen = 0;
+	unsigned int k = 0;
+
+	io_write32(b + GR0_IDR0, 16);
+	io_write32(b + GR0_IDR1, IDR1_IMG);
+	CHECK(qcom_smmu_probe(b, 0xf0, desc, 3, 8, &smmu) == TEE_SUCCESS);
+	if (!smmu)
+		return;
+	CHECK(qcom_smmu_slice_entry(smmu, 0, out) == TEE_SUCCESS);
+	CHECK(out[2] == (12 | SHIFT_U32(4, 16)) &&
+	      out[3] == (5 | SHIFT_U32(3, 16)));
+	CHECK(qcom_smmu_slice_entry(smmu, 1, out) == TEE_SUCCESS);
+	CHECK(out[0] == (0xf0 | SHIFT_U32(3, 16)) && out[1] == 3);
+	for (k = 0; k < 3; k++) {
+		CHECK(qcom_smmu_slice_entry(smmu, 2 + k, out) == TEE_SUCCESS);
+		if (out[0] == SMR(0x1942, 1) && out[1] >= 5 && out[1] <= 7)
+			seen |= BIT32(0);
+		if (out[0] == SMR(0x1000, 0) && out[1] == 6 && out[2] == 1)
+			seen |= BIT32(1);
+		if (out[0] == SMR(0x100c, 0) && out[1] == 6 && out[2] == 1)
+			seen |= BIT32(2);
+	}
+	CHECK(seen == 7);
+	CHECK(qcom_smmu_slice_entry(smmu, 2 + 3, out) ==
+	      TEE_ERROR_ITEM_NOT_FOUND);
 }
 
 static TEE_Result qcom_smmu_selftest(void)
@@ -254,6 +307,8 @@ static TEE_Result qcom_smmu_selftest(void)
 	}
 	memset(img, 0, IMG_PAGES * SMALL_PAGE_SIZE);
 	run((vaddr_t)img);
+	memset(img, 0, IMG_PAGES * SMALL_PAGE_SIZE);
+	run_slice((vaddr_t)img);
 	free(img);
 	IMSG("qcom-smmu selftest: pass %u fail %u", pass, fail);
 
