@@ -3,11 +3,11 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
-#ifndef _GPU_H_
-#define _GPU_H_
+#ifndef _IRIS_H_
+#define _IRIS_H_
 
 #include "pas_subsys.h"
 
-extern const struct qcom_pas_ops gpu_ops;
+extern const struct qcom_pas_ops wildcat_iris_ops;
 
-#endif /* _GPU_H_ */
+#endif /* _IRIS_H_ */
