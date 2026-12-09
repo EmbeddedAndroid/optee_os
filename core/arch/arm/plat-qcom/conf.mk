@@ -58,6 +58,17 @@ endif
 # Secure streams of devices on the apps SMMU, from the embedded DT, and
 # the device permissions PTA that maps protected buffers into them
 CFG_QCOM_SMMU_VMID_FIRST ?= 0xf0
+ifeq ($(CFG_QCOM_PAS_FW_SMMU),y)
+# The firmware stage 2 tables share the pool with the device streams:
+# 76 pages on Eliza with every firmware running. A pool this size no
+# longer fits the 1 MiB default of the core's dynamic VA space next to
+# the thread stacks.
+CFG_QCOM_SMMU_POOL_PAGES ?= 256
+CFG_TEE_DYN_VASPACE_SIZE ?= (2 * 1024 * 1024)
+ifneq ($(CFG_QCOM_SMMU_DEVPERM),y)
+$(error CFG_QCOM_PAS_FW_SMMU claims its streams with CFG_QCOM_SMMU_DEVPERM)
+endif
+endif
 CFG_QCOM_SMMU_POOL_PAGES ?= 128
 ifeq ($(CFG_QCOM_SMMU_DEVPERM),y)
 $(call force,CFG_QCOM_SMMU,y)
