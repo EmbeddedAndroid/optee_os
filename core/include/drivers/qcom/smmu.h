@@ -118,6 +118,24 @@ TEE_Result qcom_smmu_publish(struct qcom_smmu *smmu);
 TEE_Result qcom_smmu_slice_entry(struct qcom_smmu *smmu, uint32_t entry,
 				 uint32_t out[4]);
 
+/*
+ * Streams other secure drivers own on the SMMU at physical address @base,
+ * claimed directly above the device streams (in @desc, at most @max).
+ * Weak, none by default.
+ */
+size_t qcom_smmu_plat_fw_streams(paddr_t base,
+				 struct qcom_smmu_stream_desc *desc,
+				 size_t max);
+
+/* Their streams once claimed: qcom_smmu_get_stream(@smmu, @first + i) */
+void qcom_smmu_plat_fw_claimed(paddr_t base, struct qcom_smmu *smmu,
+			       size_t first);
+
+/* Where the stream was claimed, for the log */
+void qcom_smmu_stream_layout(struct qcom_smmu_stream *s, unsigned int *smr0,
+			     unsigned int *nr_smr, unsigned int *cb,
+			     uint32_t *vmid);
+
 /* Table pages in use, for tests */
 size_t qcom_smmu_pool_used(struct qcom_smmu *smmu);
 
