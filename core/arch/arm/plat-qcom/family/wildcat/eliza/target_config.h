@@ -59,4 +59,10 @@
 #define IRIS_BASE			UL(0x0aa00000)
 #define IRIS_SIZE			UL(0x000f0000)
 
+/* QMP mailbox to the TME and the APSS doorbell that signals it */
+#define TME_QMP_MBOX_BASE		UL(0x22002800)
+#define TME_QMP_MBOX_SIZE		UL(0x00001000)
+#define TME_QMP_SIGNAL_REG		UL(0x17400014)
+#define TME_QMP_SIGNAL_VALUE		0x1
+
 #endif /* TARGET_CONFIG_H */
