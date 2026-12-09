@@ -10,10 +10,12 @@
 #include <kernel/cache_helpers.h>
 #include <kernel/delay.h>
 #include <kernel/spinlock.h>
+#include <kernel/thread_spmc.h>
 #include <malloc.h>
 #include <mm/core_memprot.h>
 #include <mm/core_mmu.h>
 #include <mm/page_alloc.h>
+#include <optee_ffa.h>
 #include <string.h>
 #include <trace.h>
 #include <util.h>
@@ -88,10 +90,14 @@
 
 #define TLB_SYNC_US	100000
 
+#define MAX_INSTANCES	2
+#define MAX_SLICE_SMR	64
+
 struct qcom_smmu_stream {
 	struct qcom_smmu *smmu;
 	uint32_t smr[QCOM_SMMU_MAX_SMR];
 	unsigned int nr_smr;
+	uint32_t tag;
 	unsigned int smr0;
 	unsigned int cb;
 	uint32_t vmid;
@@ -101,6 +107,9 @@ struct qcom_smmu_stream {
 };
 
 struct qcom_smmu {
+	paddr_t pa;
+	unsigned int smr_first;
+	unsigned int nr_smr;
 	vaddr_t gr0;
 	vaddr_t gr1;
 	vaddr_t cb0;
@@ -113,6 +122,9 @@ struct qcom_smmu {
 	size_t nr_streams;
 	struct qcom_smmu_stream *streams;
 };
+
+static struct qcom_smmu *instances[MAX_INSTANCES];
+static size_t nr_instances;
 
 static vaddr_t cb_va(struct qcom_smmu *smmu, unsigned int cb)
 {
@@ -551,6 +563,9 @@ TEE_Result qcom_smmu_probe(vaddr_t base, uint32_t vmid_first,
 	if (!smmu->pool_pa)
 		goto err;
 	smmu->pool_pages = pool_pages;
+	smmu->pa = virt_to_phys((void *)base);
+	smmu->smr_first = nr_smr - need;
+	smmu->nr_smr = need;
 	smmu->gr0 = base;
 	smmu->gr1 = base + SMALL_PAGE_SIZE;
 	smmu->cb0 = base + numpage * SMALL_PAGE_SIZE;
@@ -564,6 +579,7 @@ TEE_Result qcom_smmu_probe(vaddr_t base, uint32_t vmid_first,
 		s->smmu = smmu;
 		memcpy(s->smr, desc[i].smr, sizeof(s->smr));
 		s->nr_smr = desc[i].nr_smr;
+		s->tag = desc[i].tag;
 		s->smr0 = g;
 		g += s->nr_smr;
 		s->cb = nr_cb - nr + i;
@@ -664,4 +680,104 @@ TEE_Result qcom_smmu_rearm(struct qcom_smmu_stream *s, unsigned int *intact)
 out:
 	cpu_spin_unlock_xrestore(&smmu->lock, exc);
 	return res;
+}
+
+/*
+ * Merge stream matches that catch exactly the same IDs together: two
+ * matches with one mask whose IDs differ in one unmasked bit
+ */
+static size_t coalesce(uint32_t *smr, unsigned int *cb, size_t nr)
+{
+	bool merged = true;
+	size_t i = 0;
+	size_t j = 0;
+
+	while (merged) {
+		merged = false;
+		for (i = 0; i < nr && !merged; i++) {
+			for (j = i + 1; j < nr && !merged; j++) {
+				uint32_t d = (smr[i] ^ smr[j]) & 0xffff;
+
+				if ((smr[i] >> 16) != (smr[j] >> 16) ||
+				    !d || !IS_POWER_OF_TWO(d) ||
+				    (d & (smr[i] >> 16)))
+					continue;
+				smr[i] = SHIFT_U32((smr[i] >> 16) | d, 16) |
+					 (smr[i] & 0xffff & ~d);
+				smr[j] = smr[nr - 1];
+				cb[j] = cb[nr - 1];
+				nr--;
+				merged = true;
+			}
+		}
+	}
+
+	return nr;
+}
+
+TEE_Result qcom_smmu_publish(struct qcom_smmu *smmu)
+{
+	if (nr_instances == MAX_INSTANCES)
+		return TEE_ERROR_OUT_OF_MEMORY;
+	instances[nr_instances++] = smmu;
+	return TEE_SUCCESS;
+}
+
+TEE_Result qcom_smmu_slice_entry(struct qcom_smmu *smmu, uint32_t entry,
+				 uint32_t out[4])
+{
+	uint32_t smr[MAX_SLICE_SMR] = { };
+	unsigned int cb[ARRAY_SIZE(smr)] = { };
+	unsigned int cb_first = 0;
+	size_t nr = 0;
+	size_t i = 0;
+	unsigned int n = 0;
+
+	cb_first = smmu->streams[0].cb;
+
+	for (i = 0; i < smmu->nr_streams; i++)
+		for (n = 0; n < smmu->streams[i].nr_smr; n++) {
+			if (nr == ARRAY_SIZE(smr))
+				return TEE_ERROR_OVERFLOW;
+			smr[nr] = smmu->streams[i].smr[n];
+			cb[nr++] = smmu->streams[i].cb;
+		}
+	nr = coalesce(smr, cb, nr);
+
+	memset(out, 0, 4 * sizeof(uint32_t));
+	if (entry == 0) {
+		out[0] = smmu->pa;
+		out[1] = (uint64_t)smmu->pa >> 32;
+		out[2] = smmu->smr_first | SHIFT_U32(smmu->nr_smr, 16);
+		out[3] = cb_first | SHIFT_U32(smmu->nr_streams, 16);
+		return TEE_SUCCESS;
+	}
+	if (entry == 1) {
+		out[0] = smmu->streams[0].vmid |
+			 SHIFT_U32(smmu->nr_streams, 16);
+		out[1] = nr;
+		return TEE_SUCCESS;
+	}
+	if (entry - 2 >= nr)
+		return TEE_ERROR_ITEM_NOT_FOUND;
+
+	out[0] = smr[entry - 2];
+	out[1] = cb[entry - 2];
+	for (i = 0; i < smmu->nr_streams; i++)
+		if (smmu->streams[i].cb == cb[entry - 2])
+			out[2] = smmu->streams[i].tag;
+	return TEE_SUCCESS;
+}
+
+TEE_Result optee_ffa_fw_smmu_info(uint32_t version, uint32_t smmu,
+				  uint32_t entry, uint32_t out[4])
+{
+	if (version != OPTEE_FFA_FW_SMMU_INFO_V1)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (!nr_instances)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (smmu >= nr_instances)
+		return TEE_ERROR_ITEM_NOT_FOUND;
+
+	return qcom_smmu_slice_entry(instances[smmu], entry, out);
 }

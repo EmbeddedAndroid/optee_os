@@ -38,10 +38,14 @@
 struct qcom_smmu;
 struct qcom_smmu_stream;
 
-/* One bank: its stream matches, mask << 16 | ID */
+/*
+ * One bank: its stream matches, mask << 16 | ID, and the owner's tag,
+ * reported in OPTEE_FFA_FW_SMMU_INFO (the PAS ID of a firmware stream)
+ */
 struct qcom_smmu_stream_desc {
 	uint32_t smr[QCOM_SMMU_MAX_SMR];
 	unsigned int nr_smr;
+	uint32_t tag;
 };
 
 /*
@@ -98,6 +102,21 @@ void qcom_smmu_read_fault(struct qcom_smmu_stream *s, uint32_t *fsr,
  * programmed. TEE_ERROR_BAD_STATE while the SMMU is in global bypass.
  */
 TEE_Result qcom_smmu_rearm(struct qcom_smmu_stream *s, unsigned int *intact);
+
+/*
+ * Report the slice of @smmu to the hypervisor: OPTEE_FFA_FW_SMMU_INFO
+ * answers for the published SMMUs, in the order they were published.
+ */
+TEE_Result qcom_smmu_publish(struct qcom_smmu *smmu);
+
+/*
+ * Entry @entry of the OPTEE_FFA_FW_SMMU_INFO answer for @smmu: the groups,
+ * banks and VMIDs it claimed, and its streams as the fewest stream matches
+ * that catch exactly the claimed stream IDs (two matches that differ in
+ * one ID bit become one with that bit masked).
+ */
+TEE_Result qcom_smmu_slice_entry(struct qcom_smmu *smmu, uint32_t entry,
+				 uint32_t out[4]);
 
 /* Table pages in use, for tests */
 size_t qcom_smmu_pool_used(struct qcom_smmu *smmu);
