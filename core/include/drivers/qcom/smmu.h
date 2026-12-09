@@ -32,6 +32,8 @@
 
 #define QCOM_SMMU_READ		BIT32(0)
 #define QCOM_SMMU_WRITE		BIT32(1)
+/* Device-nGnRE instead of Normal write-back: register windows */
+#define QCOM_SMMU_DEVICE	BIT32(2)
 
 struct qcom_smmu;
 struct qcom_smmu_stream;
@@ -77,7 +79,7 @@ TEE_Result qcom_smmu_unmap(struct qcom_smmu_stream *s, uint64_t iova,
  */
 TEE_Result qcom_smmu_verify(struct qcom_smmu_stream *s);
 
-/* What the stream's bank maps @iova to */
+/* What the stream's bank maps @iova to, QCOM_SMMU_DEVICE included */
 TEE_Result qcom_smmu_iova_to_phys(struct qcom_smmu_stream *s, uint64_t iova,
 				  paddr_t *pa, uint32_t *prot);
 

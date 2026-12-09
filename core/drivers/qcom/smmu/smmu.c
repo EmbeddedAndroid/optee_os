@@ -80,6 +80,8 @@
 #define S2_AP_R		BIT64(6)
 #define S2_AP_W		BIT64(7)
 #define S2_NORMAL_WB	SHIFT_U64(0xf, 2)
+#define S2_DEVICE_NGNRE	SHIFT_U64(0x1, 2)
+#define S2_MEMATTR_MASK	SHIFT_U64(0xf, 2)
 #define S2_OA_MASK	GENMASK_64(S2_IPA_BITS - 1, 12)
 #define PTRS		(SMALL_PAGE_SIZE / sizeof(uint64_t))
 #define BLOCK_SIZE	BIT64(21)
@@ -343,9 +345,12 @@ TEE_Result qcom_smmu_map(struct qcom_smmu_stream *s, uint64_t iova,
 	TEE_Result res = TEE_SUCCESS;
 	uint32_t exc = 0;
 
-	if (!range_ok(iova, pa, size) || !prot ||
-	    (prot & ~(QCOM_SMMU_READ | QCOM_SMMU_WRITE)))
+	if (!range_ok(iova, pa, size) ||
+	    !(prot & (QCOM_SMMU_READ | QCOM_SMMU_WRITE)) ||
+	    (prot & ~(QCOM_SMMU_READ | QCOM_SMMU_WRITE | QCOM_SMMU_DEVICE)))
 		return TEE_ERROR_BAD_PARAMETERS;
+	if (prot & QCOM_SMMU_DEVICE)
+		attr = S2_AF | S2_DEVICE_NGNRE;
 	if (prot & QCOM_SMMU_READ)
 		attr |= S2_AP_R;
 	if (prot & QCOM_SMMU_WRITE)
@@ -605,6 +610,8 @@ TEE_Result qcom_smmu_iova_to_phys(struct qcom_smmu_stream *s, uint64_t iova,
 			*prot |= QCOM_SMMU_READ;
 		if (e & S2_AP_W)
 			*prot |= QCOM_SMMU_WRITE;
+		if ((e & S2_MEMATTR_MASK) == S2_DEVICE_NGNRE)
+			*prot |= QCOM_SMMU_DEVICE;
 		res = TEE_SUCCESS;
 	}
 	cpu_spin_unlock_xrestore(&s->smmu->lock, exc);

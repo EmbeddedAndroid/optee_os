@@ -211,6 +211,22 @@ static void run(vaddr_t b)
 	CHECK(qcom_smmu_verify(s2) == TEE_ERROR_BAD_STATE);
 	io_write32(b + GR1_CBAR(5), 0x10);
 	CHECK(qcom_smmu_verify(s0) == TEE_ERROR_BAD_STATE);
+
+	/*
+	 * Register windows: device memory, never without an access right.
+	 * In the 2 MiB of an existing table: the pool is used up.
+	 */
+	CHECK(qcom_smmu_map(s1, 0x40100000, 0x00100000, SMALL_PAGE_SIZE,
+			    QCOM_SMMU_DEVICE) == TEE_ERROR_BAD_PARAMETERS);
+	CHECK(qcom_smmu_map(s1, 0x40100000, 0x00100000, SMALL_PAGE_SIZE,
+			    QCOM_SMMU_DEVICE | QCOM_SMMU_READ) == TEE_SUCCESS);
+	CHECK(maps(s1, 0x40100000, 0x00100000,
+		   QCOM_SMMU_DEVICE | QCOM_SMMU_READ));
+	CHECK(qcom_smmu_map(s1, 0x40101000, 0x00101000, SMALL_PAGE_SIZE,
+			    BIT32(3) | QCOM_SMMU_READ) ==
+	      TEE_ERROR_BAD_PARAMETERS);
+	CHECK(unmapped(s1, 0x40101000));
+
 }
 
 static TEE_Result qcom_smmu_selftest(void)
