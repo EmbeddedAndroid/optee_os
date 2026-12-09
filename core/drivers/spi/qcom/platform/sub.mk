@@ -1,1 +1,1 @@
-subdirs-y += $(PLATFORM_FLAVOR)
+subdirs-y += $(QCOM_SOC)

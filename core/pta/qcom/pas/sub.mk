@@ -8,4 +8,4 @@ srcs-$(CFG_QCOM_CHIPINFO) += pas_q6ss.c
 srcs-$(CFG_QCOM_PAS_AUTH) += pas_auth.c
 incdirs-y += .
 incdirs-y += platform/
-subdirs-y += platform/$(PLATFORM_FLAVOR)
+subdirs-y += platform/$(QCOM_SOC)
