@@ -230,6 +230,75 @@ void pas_iris_release_core(vaddr_t base)
 	io_write32(base + WRAPPER_TZ_XTSS_SW_RESET, 0);
 }
 
+TEE_Result pas_iris_start_from_reset(struct qcom_pas_data *data,
+				     TEE_Result (*release)(vaddr_t base,
+							   size_t fw_size))
+{
+	struct pas_iris_data *iris = data->subsystem_data;
+	TEE_Result res = TEE_ERROR_GENERIC;
+	vaddr_t base = 0;
+
+	if (!iris)
+		return TEE_ERROR_BAD_STATE;
+
+	base = io_pa_or_va(&data->base, data->size);
+	if (!base) {
+		memset(&iris->seed, 0, sizeof(iris->seed));
+		return TEE_ERROR_GENERIC;
+	}
+
+	/* Never write a seed under a running core */
+	if (!pas_iris_core_in_reset(base)) {
+		memset(&iris->seed, 0, sizeof(iris->seed));
+		EMSG("Iris: core out of reset, cannot start a new image");
+		return TEE_ERROR_BAD_STATE;
+	}
+
+	res = pas_iris_fill_seed(data);
+	if (res)
+		return res;
+
+	return release(base, data->fw_size);
+}
+
+TEE_Result pas_iris_resume_from_reset(struct qcom_pas_data *data,
+				      TEE_Result (*release)(vaddr_t base,
+							    size_t fw_size))
+{
+	TEE_Result res = TEE_ERROR_GENERIC;
+	vaddr_t base = 0;
+
+	if (!data->loaded) {
+		EMSG("Iris: no firmware to resume");
+		return TEE_ERROR_BAD_STATE;
+	}
+
+	res = pas_iris_check_fw_size(data);
+	if (res)
+		return res;
+
+	base = io_pa_or_va(&data->base, data->size);
+	if (!base)
+		return TEE_ERROR_GENERIC;
+
+	/* A resume of a running core is not an error */
+	if (!pas_iris_core_in_reset(base))
+		return TEE_SUCCESS;
+
+	return release(base, data->fw_size);
+}
+
+/*
+ * Linux puts the core back in reset through the video controller reset and
+ * power collapse that follow a shutdown or a suspend: the reset control is
+ * not retained and comes back asserted. Writing it here instead would race
+ * with the controller clocks Linux may already have stopped.
+ */
+TEE_Result pas_iris_leave_reset_to_linux(struct qcom_pas_data *data __unused)
+{
+	return TEE_SUCCESS;
+}
+
 TEE_Result pas_iris_fw_shutdown(struct qcom_pas_data *data)
 {
 	vaddr_t base = 0;
