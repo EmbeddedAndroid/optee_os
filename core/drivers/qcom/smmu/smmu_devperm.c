@@ -275,14 +275,19 @@ static void read_holes(const void *fdt)
 	}
 }
 
+/*
+ * The device streams of one SMMU, and directly above them the firmware
+ * streams other drivers own there
+ */
 static void probe_smmu(void *fdt, int smmu_node)
 {
-	struct qcom_smmu_stream_desc desc[MAX_DEVS] = { };
+	struct qcom_smmu_stream_desc desc[2 * MAX_DEVS] = { };
 	size_t idx[MAX_DEVS] = { };
 	struct qcom_smmu *smmu = NULL;
 	TEE_Result res = TEE_SUCCESS;
 	vaddr_t base = 0;
 	size_t size = 0;
+	size_t nr_fw = 0;
 	size_t n = 0;
 	size_t i = 0;
 
@@ -297,7 +302,9 @@ static void probe_smmu(void *fdt, int smmu_node)
 		EMSG("qcom-smmu: cannot map the SMMU");
 		return;
 	}
-	res = qcom_smmu_probe(base, CFG_QCOM_SMMU_VMID_FIRST, desc, n,
+	nr_fw = qcom_smmu_plat_fw_streams(fdt_reg_base_address(fdt, smmu_node),
+					  desc + n, ARRAY_SIZE(desc) - n);
+	res = qcom_smmu_probe(base, CFG_QCOM_SMMU_VMID_FIRST, desc, n + nr_fw,
 			      POOL_PAGES, &smmu);
 	if (res) {
 		/* Every device of this SMMU then fails GET_DEVICE */
@@ -310,6 +317,9 @@ static void probe_smmu(void *fdt, int smmu_node)
 	if (qcom_smmu_publish(smmu))
 		EMSG("qcom-smmu: %#"PRIxPA": slice not published",
 		     fdt_reg_base_address(fdt, smmu_node));
+	if (nr_fw)
+		qcom_smmu_plat_fw_claimed(fdt_reg_base_address(fdt, smmu_node),
+					  smmu, n);
 }
 
 static TEE_Result qcom_smmu_devperm_init(void)

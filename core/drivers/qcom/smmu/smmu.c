@@ -781,3 +781,26 @@ TEE_Result optee_ffa_fw_smmu_info(uint32_t version, uint32_t smmu,
 
 	return qcom_smmu_slice_entry(instances[smmu], entry, out);
 }
+
+size_t __weak qcom_smmu_plat_fw_streams(paddr_t base __unused,
+					struct qcom_smmu_stream_desc *d __unused,
+					size_t max __unused)
+{
+	return 0;
+}
+
+void __weak qcom_smmu_plat_fw_claimed(paddr_t base __unused,
+				      struct qcom_smmu *smmu __unused,
+				      size_t first __unused)
+{
+}
+
+void qcom_smmu_stream_layout(struct qcom_smmu_stream *s, unsigned int *smr0,
+			     unsigned int *nr_smr, unsigned int *cb,
+			     uint32_t *vmid)
+{
+	*smr0 = s->smr0;
+	*nr_smr = s->nr_smr;
+	*cb = s->cb;
+	*vmid = s->vmid;
+}
