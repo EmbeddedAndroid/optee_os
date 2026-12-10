@@ -20,7 +20,7 @@
 #include <util.h>
 
 #define MAX_DEVS		16
-#define MAX_EXTENTS		64
+#define MAX_EXTENTS		256
 #define MAX_HOLES		4
 #define POOL_PAGES		CFG_QCOM_SMMU_POOL_PAGES
 /* Device addresses of a device without a reservation: 32-bit, not page 0 */
