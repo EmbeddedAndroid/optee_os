@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: BSD-2-Clause
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *
+ * Camera content protection PTA (pta_qcom_camsec.h): the camera driver
+ * protects a sensor's path and the offline blocks' outputs; TAs read the
+ * protection state. Register values come from the platform table, never
+ * from the caller.
+ */
+
+#include <crypto/crypto.h>
+#include <inttypes.h>
+#include <io.h>
+#include <kernel/mutex.h>
+#include <kernel/pseudo_ta.h>
+#include <kernel/tee_ta_manager.h>
+#include <kernel/ts_manager.h>
+#include <mm/core_memprot.h>
+#include <pta_qcom_camsec.h>
+#include <malloc.h>
+#include <string.h>
+#include <tee_api_defines.h>
+#include <trace.h>
+
+#include "camsec_core.h"
+
+#define PTA_NAME		"camsec.pta"
+
+#if defined(PLATFORM_FLAVOR_eliza)
+#define CAM_TOP_SEC_BASE	0x0ac00000
+#define CAM_TOP_SEC_SIZE	0x1000
+#define CSID_DOM_SIZE		0x1000
+/*
+ * Camera clock controller: a camera security register of an unclocked or
+ * collapsed block never answers and hangs the SoC, so the PTA reads the
+ * top GDSC and AHB clock and the CSID clock first.
+ */
+#define CAMCC_BASE		0x0ade0000
+#define CAMCC_SIZE		0x20000
+#define CAMCC_CSID_CMD_RCGR	0x112c0
+#define CAMCC_CSID_CBCR		0x112d8
+#define CAMCC_TITAN_TOP_GDSCR	0x1134c
+#define CAMCC_TOP_AHB_CBCR	0x113ac
+#define CBCR_CLK_OFF		BIT(31)
+#define RCGR_ROOT_OFF		BIT(31)
+#define GDSCR_PWR_ON		BIT(31)
+
+register_phys_mem(MEM_AREA_IO_SEC, CAM_TOP_SEC_BASE, CAM_TOP_SEC_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, 0x0ad26000, CSID_DOM_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, 0x0ad29000, CSID_DOM_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, 0x0ad2c000, CSID_DOM_SIZE);
+register_phys_mem(MEM_AREA_IO_NSEC, CAMCC_BASE, CAMCC_SIZE);
+
+/*
+ * The full CSIDs 0 to 2 and their TFEs. CSID domain 16 is secure, one
+ * 5-bit field per path (PPP0, IPP1, IPP0; RDI3..0). The TFE, OFE and IPE
+ * values protect every pixel output and leave the STATS ones (and the
+ * TFE's PDAF_3) normal, so 3A keeps running in Linux.
+ */
+static const struct camsec_plat plat = {
+	.ncsid = 3,
+	.csid_dom = { 0x0ad26000, 0x0ad29000, 0x0ad2c000 },
+	.csid_dom_secure = { 0x10001010, 0x10101010 },
+	.tfe_cp = { CAM_TOP_SEC_BASE + 0x64, CAM_TOP_SEC_BASE + 0x68,
+		    CAM_TOP_SEC_BASE + 0x6c },
+	.tfe_cp_secure = 0x87b801ff,
+	.ofe_cp = CAM_TOP_SEC_BASE + 0x5c,
+	.ofe_cp_secure = 0x8086bcff,
+	.ipe_cp = CAM_TOP_SEC_BASE + 0x10,
+	.ipe_cp_secure = 0x8001cdff,
+	/* The IPE display ports' bits are not described: none may be opened */
+	.nipe_ports = 0,
+};
+
+static uint32_t camcc_read(uint32_t off)
+{
+	return io_read32((vaddr_t)phys_to_virt(CAMCC_BASE + off,
+					       MEM_AREA_IO_NSEC, 4));
+}
+
+static bool hw_powered(void *ctx __unused)
+{
+	if (!(camcc_read(CAMCC_TITAN_TOP_GDSCR) & GDSCR_PWR_ON) ||
+	    camcc_read(CAMCC_TOP_AHB_CBCR) & CBCR_CLK_OFF)
+		return false;
+	return !(camcc_read(CAMCC_CSID_CMD_RCGR) & RCGR_ROOT_OFF ||
+		 camcc_read(CAMCC_CSID_CBCR) & CBCR_CLK_OFF);
+}
+#else
+#error "camsec: no camera security register table for this platform"
+#endif
+
+static void hw_wr(void *ctx __unused, uint64_t pa, uint32_t val)
+{
+	io_write32((vaddr_t)phys_to_virt(pa, MEM_AREA_IO_SEC, 4), val);
+}
+
+static const struct camsec_hw hw = {
+	.plat = &plat,
+	.wr = hw_wr,
+	.powered = hw_powered,
+};
+
+static struct camsec_state state;
+static struct mutex lock = MUTEX_INITIALIZER;
+
+/* What one session protected: released when the session closes */
+struct camsec_sess {
+	uint32_t token[CAMSEC_MAX_CSID];
+};
+
+/* The login of this PTA session's client */
+static uint32_t caller_login(void)
+{
+	return to_ta_session(ts_get_current_session())->clnt_id.login;
+}
+
+static TEE_Result protect_sensor(struct camsec_sess *ss, uint32_t pt,
+				 TEE_Param p[TEE_NUM_PARAMS])
+{
+	const uint32_t exp = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_VALUE_INOUT);
+	TEE_Result res = TEE_ERROR_GENERIC;
+	bool protect = p[3].value.a;
+	uint32_t fresh = 0;
+	uint32_t token = 0;
+
+	if (pt != exp || p[3].value.a > 1)
+		return TEE_ERROR_BAD_PARAMETERS;
+	if (protect) {
+		if (crypto_rng_read(&fresh, sizeof(fresh)) || !fresh)
+			return TEE_ERROR_GENERIC;
+		mutex_lock(&lock);
+		res = camsec_protect(&state, &hw, p[0].value.a, p[1].value.a,
+				     p[2].value.a, fresh, &token);
+		if (!res)
+			ss->token[__builtin_ctz(p[0].value.a)] = token;
+		mutex_unlock(&lock);
+		p[3].value.a = res ? 0 : token;
+	} else {
+		mutex_lock(&lock);
+		res = camsec_unprotect(&state, &hw, p[0].value.a,
+				       p[3].value.b);
+		if (!res)
+			ss->token[__builtin_ctz(p[0].value.a)] = 0;
+		mutex_unlock(&lock);
+	}
+	DMSG("protect %d csid %#"PRIx32" lanes %#"PRIx32": %#"PRIx32,
+	     protect, p[0].value.a, p[2].value.a, res);
+	return res;
+}
+
+static TEE_Result config_ports(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
+{
+	const uint32_t exp = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_MEMREF_INPUT,
+					     TEE_PARAM_TYPE_NONE);
+	uint32_t port[CAMSEC_MAX_PORTS] = { };
+	size_t n = 0;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (pt != exp || p[1].value.a > 1)
+		return TEE_ERROR_BAD_PARAMETERS;
+	/* Only IPE ports may be switched; OFE outputs stay protected */
+	if (p[0].value.a != PTA_QCOM_CAMSEC_HW_IPE || p[0].value.b != 1)
+		return TEE_ERROR_NOT_SUPPORTED;
+	n = p[2].memref.size / sizeof(uint32_t);
+	if (!n || n > CAMSEC_MAX_PORTS ||
+	    p[2].memref.size != n * sizeof(uint32_t))
+		return TEE_ERROR_BAD_PARAMETERS;
+	memcpy(port, p[2].memref.buffer, p[2].memref.size);
+
+	mutex_lock(&lock);
+	res = camsec_ipe_ports(&state, &hw, p[1].value.a, p[1].value.b, port,
+			       n);
+	mutex_unlock(&lock);
+	return res;
+}
+
+static TEE_Result csid_state(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
+{
+	const uint32_t exp = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_VALUE_OUTPUT,
+					     TEE_PARAM_TYPE_VALUE_OUTPUT,
+					     TEE_PARAM_TYPE_NONE);
+	struct camsec_csid c = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (pt != exp)
+		return TEE_ERROR_BAD_PARAMETERS;
+	mutex_lock(&lock);
+	res = camsec_csid_state(&state, &hw, p[0].value.a, &c);
+	mutex_unlock(&lock);
+	if (res)
+		return res;
+	p[1].value.a = c.token;
+	p[1].value.b = c.epoch;
+	p[2].value.a = c.lanes;
+	p[2].value.b = c.vc;
+	return TEE_SUCCESS;
+}
+
+static TEE_Result open_session(uint32_t pt __unused,
+			       TEE_Param p[TEE_NUM_PARAMS] __unused,
+			       void **sess)
+{
+	uint32_t login = caller_login();
+	struct camsec_sess *ss = NULL;
+
+	if (login != TEE_LOGIN_REE_KERNEL && login != TEE_LOGIN_TRUSTED_APP)
+		return TEE_ERROR_ACCESS_DENIED;
+	ss = calloc(1, sizeof(*ss));
+	if (!ss)
+		return TEE_ERROR_OUT_OF_MEMORY;
+	*sess = ss;
+	return TEE_SUCCESS;
+}
+
+/*
+ * A camera driver that goes away with CSIDs still protected leaves them
+ * to nobody: unprotect them here. If the camera is not clocked any more
+ * the registers cannot be written; the CSID stays owned and is reported
+ * protected, so nothing trusts a path that was never cleanly ended.
+ */
+static void close_session(void *sess)
+{
+	struct camsec_sess *ss = sess;
+	unsigned int n = 0;
+
+	mutex_lock(&lock);
+	for (n = 0; n < CAMSEC_MAX_CSID; n++)
+		if (ss->token[n] &&
+		    camsec_unprotect(&state, &hw, BIT(n), ss->token[n]))
+			EMSG("camsec: CSID %u left protected at close", n);
+	mutex_unlock(&lock);
+	free(ss);
+}
+
+static TEE_Result invoke_command(void *sess, uint32_t cmd,
+				 uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
+{
+	/* A TA only reads the state; the camera driver drives the path */
+	if (cmd != PTA_QCOM_CAMSEC_STATE &&
+	    caller_login() != TEE_LOGIN_REE_KERNEL)
+		return TEE_ERROR_ACCESS_DENIED;
+
+	switch (cmd) {
+	case PTA_QCOM_CAMSEC_PROTECT_SENSOR:
+		return protect_sensor(sess, pt, p);
+	case PTA_QCOM_CAMSEC_CONFIG_PORTS:
+		return config_ports(pt, p);
+	case PTA_QCOM_CAMSEC_STATE:
+		return csid_state(pt, p);
+	default:
+		return TEE_ERROR_NOT_IMPLEMENTED;
+	}
+}
+
+pseudo_ta_register(.uuid = PTA_QCOM_CAMSEC_UUID, .name = PTA_NAME,
+		   .flags = PTA_DEFAULT_FLAGS | TA_FLAG_CONCURRENT,
+		   .open_session_entry_point = open_session,
+		   .close_session_entry_point = close_session,
+		   .invoke_command_entry_point = invoke_command);
