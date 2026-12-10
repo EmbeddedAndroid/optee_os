@@ -9,6 +9,7 @@
 #include <util.h>
 
 #include "cdsp.h"
+#include "gpu.h"
 #include "iris.h"
 #include "lpass.h"
 #include "pas_camera.h"
@@ -106,6 +107,19 @@ static struct qcom_pas_subsys subsystems[] = {
 			.map_type = MEM_AREA_IO_NSEC,
 		},
 		.ops = &pas_camera_icp_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+#endif
+#ifdef CFG_QCOM_PAS_GPU
+	/* Linux owns the GPU clocks and powers the GPU before each call */
+	{
+		.data = {
+			.pas_id = PAS_ID_GPU,
+			.base.pa = GPU_BASE,
+			.size = GPU_SIZE,
+			.map_type = MEM_AREA_IO_SEC,
+		},
+		.ops = &gpu_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 #endif

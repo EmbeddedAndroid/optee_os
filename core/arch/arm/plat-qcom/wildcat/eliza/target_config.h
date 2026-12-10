@@ -58,6 +58,10 @@
 #define LPASS_ALT_RESET_Q6SS		0xeea000
 #define TURING_QDSP6SS			0x2300000
 
+/* Adreno GPU, up to the CP trusted microcode registers */
+#define GPU_BASE			UL(0x03d00000)
+#define GPU_SIZE			UL(0x0003d000)
+
 /* IRIS video codec registers, up to the video clock controller */
 #define IRIS_BASE			UL(0x0aa00000)
 #define IRIS_SIZE			UL(0x000f0000)

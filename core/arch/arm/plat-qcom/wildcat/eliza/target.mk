@@ -51,6 +51,9 @@ CFG_QCOM_PAS_FW_SMMU ?= n
 # The camera ICP can be left out of the PAS pseudo-TA.
 CFG_QCOM_PAS_CAMERA ?= y
 
+# The GPU zap shader (PAS ID 13), needed for GPU secure mode.
+CFG_QCOM_PAS_GPU ?= n
+
 ifeq ($(CFG_QCOM_PAS_PTA),y)
 CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 endif
