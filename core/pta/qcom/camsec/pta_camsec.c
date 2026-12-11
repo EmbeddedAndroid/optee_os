@@ -21,7 +21,9 @@
 #include <string.h>
 #include <tee_api_defines.h>
 #include <trace.h>
+#include <util.h>
 
+#include "camsec_cci.h"
 #include "camsec_core.h"
 
 #define PTA_NAME		"camsec.pta"
@@ -37,6 +39,8 @@
  */
 #define CAMCC_BASE		0x0ade0000
 #define CAMCC_SIZE		0x20000
+#define CAMCC_CCI0_CBCR		0x11284
+#define CAMCC_CCI1_CBCR		0x112a0
 #define CAMCC_CSID_CMD_RCGR	0x112c0
 #define CAMCC_CSID_CBCR		0x112d8
 #define CAMCC_TITAN_TOP_GDSCR	0x1134c
@@ -44,12 +48,17 @@
 #define CBCR_CLK_OFF		BIT(31)
 #define RCGR_ROOT_OFF		BIT(31)
 #define GDSCR_PWR_ON		BIT(31)
+#define CCI0_BASE		0x0ac7b000
+#define CCI1_BASE		0x0ac7c000
+#define CCI_SIZE		0x1000
 
 register_phys_mem(MEM_AREA_IO_SEC, CAM_TOP_SEC_BASE, CAM_TOP_SEC_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, 0x0ad26000, CSID_DOM_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, 0x0ad29000, CSID_DOM_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, 0x0ad2c000, CSID_DOM_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, CAMCC_BASE, CAMCC_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, CCI0_BASE, CCI_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, CCI1_BASE, CCI_SIZE);
 
 /*
  * The full CSIDs 0 to 2 and their TFEs. CSID domain 16 is secure, one
@@ -88,9 +97,26 @@ static bool hw_powered(void *ctx __unused)
 	return !(camcc_read(CAMCC_CSID_CMD_RCGR) & RCGR_ROOT_OFF ||
 		 camcc_read(CAMCC_CSID_CBCR) & CBCR_CLK_OFF);
 }
+
+static bool cci_powered(void *ctx __unused, unsigned int cci)
+{
+	uint32_t cbcr = cci ? CAMCC_CCI1_CBCR : CAMCC_CCI0_CBCR;
+
+	return camcc_read(CAMCC_TITAN_TOP_GDSCR) & GDSCR_PWR_ON &&
+	       !(camcc_read(CAMCC_TOP_AHB_CBCR) & CBCR_CLK_OFF) &&
+	       !(camcc_read(cbcr) & CBCR_CLK_OFF);
+}
+
+#define CCI_BASES	{ CCI0_BASE, CCI1_BASE }
+#define CCI_COUNT	2
 #else
 #error "camsec: no camera security register table for this platform"
 #endif
+
+static uint32_t hw_rd(void *ctx __unused, uint64_t pa)
+{
+	return io_read32((vaddr_t)phys_to_virt(pa, MEM_AREA_IO_SEC, 4));
+}
 
 static void hw_wr(void *ctx __unused, uint64_t pa, uint32_t val)
 {
@@ -101,6 +127,14 @@ static const struct camsec_hw hw = {
 	.plat = &plat,
 	.wr = hw_wr,
 	.powered = hw_powered,
+};
+
+static const struct camsec_cci_hw cci_hw = {
+	.ncci = CCI_COUNT,
+	.base = CCI_BASES,
+	.rd = hw_rd,
+	.wr = hw_wr,
+	.powered = cci_powered,
 };
 
 static struct camsec_state state;
@@ -205,6 +239,32 @@ static TEE_Result csid_state(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
 	return TEE_SUCCESS;
 }
 
+static TEE_Result cci_io(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
+{
+	const uint32_t exp = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+					     TEE_PARAM_TYPE_MEMREF_INOUT,
+					     TEE_PARAM_TYPE_NONE,
+					     TEE_PARAM_TYPE_NONE);
+	struct pta_qcom_camsec_cci_op op[PTA_QCOM_CAMSEC_CCI_MAX_OPS] = { };
+	size_t sz = 0;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (pt != exp)
+		return TEE_ERROR_BAD_PARAMETERS;
+	sz = p[1].memref.size;
+	if (!sz || sz > sizeof(op) || sz % sizeof(op[0]))
+		return TEE_ERROR_BAD_PARAMETERS;
+	/* Work on a copy: the normal world can change its buffer meanwhile */
+	memcpy(op, p[1].memref.buffer, sz);
+	mutex_lock(&lock);
+	res = camsec_cci_io(&cci_hw, reg_pair_to_64(p[0].value.b, p[0].value.a),
+			    op, sz / sizeof(op[0]));
+	mutex_unlock(&lock);
+	if (!res)
+		memcpy(p[1].memref.buffer, op, sz);
+	return res;
+}
+
 static TEE_Result open_session(uint32_t pt __unused,
 			       TEE_Param p[TEE_NUM_PARAMS] __unused,
 			       void **sess)
@@ -256,6 +316,8 @@ static TEE_Result invoke_command(void *sess, uint32_t cmd,
 		return config_ports(pt, p);
 	case PTA_QCOM_CAMSEC_STATE:
 		return csid_state(pt, p);
+	case PTA_QCOM_CAMSEC_CCI_IO:
+		return cci_io(pt, p);
 	default:
 		return TEE_ERROR_NOT_IMPLEMENTED;
 	}

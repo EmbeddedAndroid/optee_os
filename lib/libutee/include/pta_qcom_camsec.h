@@ -5,6 +5,8 @@
 #ifndef __PTA_QCOM_CAMSEC_H
 #define __PTA_QCOM_CAMSEC_H
 
+#include <stdint.h>
+
 /*
  * Camera content protection: the secure world's side of a secure camera
  * session. The camera driver (TEE_LOGIN_REE_KERNEL) protects the path from
@@ -69,5 +71,35 @@
  * frame if the epoch moved or the CSID is not protected.
  */
 #define PTA_QCOM_CAMSEC_STATE		2
+
+/*
+ * Register accesses to a CCI (the sensors' I2C masters), for platforms
+ * that keep the CCI from the normal world. Camera driver only.
+ *
+ * [in]     value[0].a: low 32 bits of the CCI's physical base address,
+ *          value[0].b: high 32 bits
+ * [inout]  memref[1]: struct pta_qcom_camsec_cci_op[], at most
+ *          PTA_QCOM_CAMSEC_CCI_MAX_OPS; a read fills in val
+ *
+ * Reads are accepted on the CCI registers the camera driver uses, writes
+ * on the ones it writes; one refused entry refuses the whole list before
+ * any access. The I2C transactions written to the queues are not
+ * inspected. The caller keeps its CCI clock vote across the call.
+ * Checked in this order, before any access: the address
+ * (TEE_ERROR_ITEM_NOT_FOUND: no CCI there), the list
+ * (TEE_ERROR_BAD_PARAMETERS), the CCI clock (TEE_ERROR_BAD_STATE).
+ */
+#define PTA_QCOM_CAMSEC_CCI_IO		3
+
+#define PTA_QCOM_CAMSEC_CCI_READ	0
+#define PTA_QCOM_CAMSEC_CCI_WRITE	1
+#define PTA_QCOM_CAMSEC_CCI_MAX_OPS	16
+
+struct pta_qcom_camsec_cci_op {
+	uint32_t off;
+	uint32_t val;
+	uint32_t op;	/* PTA_QCOM_CAMSEC_CCI_READ or _WRITE */
+	uint32_t pad;	/* 0 */
+};
 
 #endif /* __PTA_QCOM_CAMSEC_H */
