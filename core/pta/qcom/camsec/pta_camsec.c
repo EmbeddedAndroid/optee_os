@@ -11,6 +11,7 @@
 #include <crypto/crypto.h>
 #include <inttypes.h>
 #include <io.h>
+#include <kernel/delay.h>
 #include <kernel/mutex.h>
 #include <kernel/pseudo_ta.h>
 #include <kernel/tee_ta_manager.h>
@@ -109,6 +110,69 @@ static bool cci_powered(void *ctx __unused, unsigned int cci)
 
 #define CCI_BASES	{ CCI0_BASE, CCI1_BASE }
 #define CCI_COUNT	2
+
+#ifdef CFG_QCOM_CAMSEC_CCI_MTP
+/*
+ * Eliza MTP: what each sensor's CamX driver writes per frame in its
+ * non-HDR modes (exposure, gains, frame length, white balance, group
+ * hold, MIPI CCS map plus its own registers), the streaming control and
+ * turning a test pattern off
+ */
+static const struct camsec_cci_range imx858_aec[] = {
+	{ 0x0100, 0x0100 },	/* mode_select */
+	{ 0x0104, 0x0104 },	/* grouped_parameter_hold */
+	{ 0x0202, 0x0205 },	/* coarse integration time, analogue gain */
+	{ 0x020e, 0x020f },	/* digital gain */
+	{ 0x0340, 0x0341 },	/* frame_length_lines */
+	{ 0x0600, 0x0601, .zero = true },	/* test_pattern_mode */
+	{ 0x3010, 0x3010 },	/* fast mode transition */
+};
+
+static const struct camsec_cci_range imx766_aec[] = {
+	{ 0x0100, 0x0100 },
+	{ 0x0104, 0x0104 },
+	{ 0x0202, 0x0205 },
+	{ 0x020e, 0x020f },
+	{ 0x0340, 0x0341 },
+	{ 0x0600, 0x0601, .zero = true },
+	{ 0x0b8e, 0x0b95 },	/* white balance gains */
+	{ 0x3010, 0x3010 },	/* fast mode transition */
+	{ 0x3036, 0x3036 },	/* pre-shutter mode */
+	{ 0x3039, 0x303b },	/* pre-shutter length lines */
+	{ 0x3128, 0x3128 },	/* integration time shift */
+};
+
+static const struct camsec_cci_range s5kjn1_aec[] = {
+	{ 0x0100, 0x0100 },
+	{ 0x0104, 0x0104 },
+	{ 0x0202, 0x0205 },
+	{ 0x020e, 0x020f },
+	{ 0x0340, 0x0341 },
+	{ 0x0600, 0x0601, .zero = true },
+	{ 0x0702, 0x0702 },	/* frame length shift */
+	{ 0x0704, 0x0704 },	/* integration time shift */
+};
+
+static const struct camsec_cci_range imx688_aec[] = {
+	{ 0x0100, 0x0100 },
+	{ 0x0104, 0x0104 },
+	{ 0x0202, 0x0205 },
+	{ 0x020e, 0x020f },
+	{ 0x0340, 0x0341 },
+	{ 0x0600, 0x0601, .zero = true },
+	{ 0x3010, 0x3010 },	/* fast mode transition */
+	{ 0x30a0, 0x30a0 },	/* integration time shift */
+};
+
+static const struct camsec_cci_sensor cci_sensors[] = {
+	{ 0, 0, 0, 0x33, imx858_aec, ARRAY_SIZE(imx858_aec) },
+	{ 1, 0, 1, 0x1a, imx766_aec, ARRAY_SIZE(imx766_aec) },
+	{ 2, 1, 0, 0x56, s5kjn1_aec, ARRAY_SIZE(s5kjn1_aec) },
+	{ 3, 1, 1, 0x1a, imx688_aec, ARRAY_SIZE(imx688_aec) },
+};
+
+#define CCI_SENSORS
+#endif
 #else
 #error "camsec: no camera security register table for this platform"
 #endif
@@ -123,6 +187,16 @@ static void hw_wr(void *ctx __unused, uint64_t pa, uint32_t val)
 	io_write32((vaddr_t)phys_to_virt(pa, MEM_AREA_IO_SEC, 4), val);
 }
 
+static uint64_t hw_timeout(void *ctx __unused, uint32_t us)
+{
+	return timeout_init_us(us);
+}
+
+static bool hw_expired(void *ctx __unused, uint64_t t)
+{
+	return timeout_elapsed(t);
+}
+
 static const struct camsec_hw hw = {
 	.plat = &plat,
 	.wr = hw_wr,
@@ -135,7 +209,17 @@ static const struct camsec_cci_hw cci_hw = {
 	.rd = hw_rd,
 	.wr = hw_wr,
 	.powered = cci_powered,
+#ifdef CCI_SENSORS
+	.sensor = cci_sensors,
+	.nsensor = ARRAY_SIZE(cci_sensors),
+#endif
+	/* Queue depths in words: the KMD's default, used on Eliza (v1.7) */
+	.depth = { 128, 32 },
+	.timeout = hw_timeout,
+	.expired = hw_expired,
 };
+
+static struct camsec_cci_state cci_state;
 
 static struct camsec_state state;
 static struct mutex lock = MUTEX_INITIALIZER;
@@ -149,6 +233,18 @@ struct camsec_sess {
 static uint32_t caller_login(void)
 {
 	return to_ta_session(ts_get_current_session())->clnt_id.login;
+}
+
+/* The CSI PHYs carrying a protected stream, from the protected CSIDs */
+static uint32_t protected_phys(void)
+{
+	uint32_t phys = 0;
+	size_t i = 0;
+
+	for (i = 0; i < ARRAY_SIZE(state.csid); i++)
+		if (state.csid[i].token)
+			phys |= state.csid[i].lanes & CAMSEC_LANES_PHY;
+	return phys;
 }
 
 static TEE_Result protect_sensor(struct camsec_sess *ss, uint32_t pt,
@@ -169,8 +265,21 @@ static TEE_Result protect_sensor(struct camsec_sess *ss, uint32_t pt,
 		if (crypto_rng_read(&fresh, sizeof(fresh)) || !fresh)
 			return TEE_ERROR_GENERIC;
 		mutex_lock(&lock);
-		res = camsec_protect(&state, &hw, p[0].value.a, p[1].value.a,
-				     p[2].value.a, fresh, &token);
+		res = TEE_SUCCESS;
+		/* With a sensor table, a protected stream's CCI is filtered */
+		if (cci_hw.nsensor) {
+			uint32_t phy = p[2].value.a & CAMSEC_LANES_PHY;
+
+			if (!phy || phy & (phy - 1))
+				res = TEE_ERROR_BAD_PARAMETERS;
+			else
+				res = camsec_cci_protect(&cci_hw, &cci_state,
+							 __builtin_ctz(phy));
+		}
+		if (!res)
+			res = camsec_protect(&state, &hw, p[0].value.a,
+					     p[1].value.a, p[2].value.a, fresh,
+					     &token);
 		if (!res)
 			ss->token[__builtin_ctz(p[0].value.a)] = token;
 		mutex_unlock(&lock);
@@ -222,10 +331,15 @@ static TEE_Result csid_state(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
 					     TEE_PARAM_TYPE_VALUE_OUTPUT,
 					     TEE_PARAM_TYPE_VALUE_OUTPUT,
 					     TEE_PARAM_TYPE_NONE);
+	const uint32_t exp_cci = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+						 TEE_PARAM_TYPE_VALUE_OUTPUT,
+						 TEE_PARAM_TYPE_VALUE_OUTPUT,
+						 TEE_PARAM_TYPE_VALUE_OUTPUT);
 	struct camsec_csid c = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t phy = 0;
 
-	if (pt != exp)
+	if (pt != exp && pt != exp_cci)
 		return TEE_ERROR_BAD_PARAMETERS;
 	mutex_lock(&lock);
 	res = camsec_csid_state(&state, &hw, p[0].value.a, &c);
@@ -236,6 +350,13 @@ static TEE_Result csid_state(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
 	p[1].value.b = c.epoch;
 	p[2].value.a = c.lanes;
 	p[2].value.b = c.vc;
+	if (pt == exp_cci) {
+		phy = c.lanes & CAMSEC_LANES_PHY;
+		p[3].value.a = c.token && phy && !(phy & (phy - 1)) &&
+			       camsec_cci_filtered(&cci_hw,
+						   __builtin_ctz(phy));
+		p[3].value.b = 0;
+	}
 	return TEE_SUCCESS;
 }
 
@@ -257,8 +378,9 @@ static TEE_Result cci_io(uint32_t pt, TEE_Param p[TEE_NUM_PARAMS])
 	/* Work on a copy: the normal world can change its buffer meanwhile */
 	memcpy(op, p[1].memref.buffer, sz);
 	mutex_lock(&lock);
-	res = camsec_cci_io(&cci_hw, reg_pair_to_64(p[0].value.b, p[0].value.a),
-			    op, sz / sizeof(op[0]));
+	res = camsec_cci_io(&cci_hw, &cci_state, protected_phys(),
+			    reg_pair_to_64(p[0].value.b, p[0].value.a), op,
+			    sz / sizeof(op[0]));
 	mutex_unlock(&lock);
 	if (!res)
 		memcpy(p[1].memref.buffer, op, sz);

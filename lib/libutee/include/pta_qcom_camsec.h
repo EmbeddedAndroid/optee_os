@@ -39,6 +39,14 @@
  * session unprotects it first with its token.
  * TEE_ERROR_ACCESS_DENIED: unprotect with a token that does not own it.
  * TEE_ERROR_BAD_STATE: the camera blocks are not clocked.
+ * On a platform that filters the sensors' CCI writes (see CCI_IO):
+ * TEE_ERROR_ITEM_NOT_FOUND: no known sensor on that PHY;
+ * TEE_ERROR_BAD_STATE: the sensor's CCI is not clocked;
+ * TEE_ERROR_BUSY also: words wait in the sensor's CCI queues, or the
+ * queues are out of step with the filter (reset the master first).
+ * It may wait up to 100 us for a reset or halt of the master to be over.
+ * The sensor's registers are not checked: a mode or test pattern set
+ * before the call stays in force.
  */
 #define PTA_QCOM_CAMSEC_PROTECT_SENSOR	0
 
@@ -66,6 +74,10 @@
  *          on every protect and unprotect of this CSID)
  * [out]    value[2].a: PHY lane selection mask as the driver gave it (the
  *          PHY is enforced, the lanes are not), value[2].b: VC mask
+ * [out]    value[3].a (optional, may be TEE_PARAM_TYPE_NONE): 1 if the CSID
+ *          is protected and its sensor's CCI writes are filtered (see
+ *          CCI_IO), 0 if not; only writes made while protected are
+ *          filtered
  *
  * A consumer reads it before and after it uses a frame and drops the
  * frame if the epoch moved or the CSID is not protected.
@@ -83,11 +95,25 @@
  *
  * Reads are accepted on the CCI registers the camera driver uses, writes
  * on the ones it writes; one refused entry refuses the whole list before
- * any access. The I2C transactions written to the queues are not
- * inspected. The caller keeps its CCI clock vote across the call.
- * Checked in this order, before any access: the address
- * (TEE_ERROR_ITEM_NOT_FOUND: no CCI there), the list
- * (TEE_ERROR_BAD_PARAMETERS), the CCI clock (TEE_ERROR_BAD_STATE).
+ * any access. On a platform with a sensor table, the commands loaded
+ * into a queue are followed, and while a sensor's stream is protected
+ * its master refuses (TEE_ERROR_ACCESS_DENIED): a write to the sensor
+ * outside the registers its exposure control needs, or of a nonzero
+ * value to one that may only be cleared; a command the filter does not
+ * understand; a load into a full queue or after a reset or halt in the
+ * same list; an execution count set inside a command. RESET_CMD and
+ * HALT_REQ bits the driver never writes, a RESET_CMD without bit 0 and
+ * a HALT_REQ naming no master are refused at any time. The first load
+ * after a reset or halt may wait up to 100 us in the call for it to be
+ * over. Only writes made while the sensor is protected are filtered. A
+ * queue the filter lost track of (part of a refused command already
+ * loaded, a halt or a partial reset inside a command) refuses every load
+ * and start while the sensor is protected, until a full reset of its
+ * master. The caller keeps its CCI clock vote across the call.
+ * Checked in this order, before any access, after the parameter types
+ * and size: the address (TEE_ERROR_ITEM_NOT_FOUND: no CCI there), the
+ * list (TEE_ERROR_BAD_PARAMETERS), the CCI clock (TEE_ERROR_BAD_STATE),
+ * the filter.
  */
 #define PTA_QCOM_CAMSEC_CCI_IO		3
 
