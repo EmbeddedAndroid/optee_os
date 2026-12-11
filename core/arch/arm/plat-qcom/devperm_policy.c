@@ -11,6 +11,7 @@
 #define RW		(PTA_DEVPERM_READ | PTA_DEVPERM_WRITE)
 #define PLAY		BIT(MOBJ_USE_CASE_SEC_VIDEO_PLAY)
 #define RECORD		BIT(MOBJ_USE_CASE_SEC_VIDEO_RECORD)
+#define COMPUTE		BIT(MOBJ_USE_CASE_SEC_COMPUTE)
 #define DPU		"/soc@0/display-subsystem@ae00000/display-controller@ae01000"
 #define CDSP		"/soc@0/remoteproc@32300000/glink-edge/fastrpc"
 
@@ -19,8 +20,8 @@
  * The codec decodes into protected frames and encodes from them; the
  * camera captures only into recording buffers. The display only reads:
  * decoded frames and the camera preview, which is a recording buffer.
- * A cDSP process in the content protection zone reads protected frames
- * and moves its own memory into protected memory, so it also writes.
+ * A cDSP process in the content protection zone only reads decoded
+ * frames and writes only its own memory, which no other device reaches.
  */
 static const struct plat_devperm_policy policy[] = {
 	{ "/soc@0/video-codec@aa00000/secure-bitstream", RW, PLAY | RECORD },
@@ -30,7 +31,7 @@ static const struct plat_devperm_policy policy[] = {
 #if defined(CFG_QCOM_DEVPERM_DISPLAY)
 	{ DPU "/secure-fetch", PTA_DEVPERM_READ, PLAY | RECORD },
 #endif
-	{ CDSP "/compute-cb@9", RW, PLAY },
+	{ CDSP "/compute-cb@9", RW, PLAY | COMPUTE, PLAY },
 };
 
 const struct plat_devperm_policy *plat_devperm_policy(size_t *count)
