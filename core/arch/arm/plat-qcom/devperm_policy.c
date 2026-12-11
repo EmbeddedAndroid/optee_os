@@ -24,6 +24,10 @@
  * frames and writes only its own memory, which no other device reaches.
  */
 static const struct plat_devperm_policy policy[] = {
+#if defined(CFG_QCOM_GPU_SECURE_STREAM)
+	/* The GPU renders into protected frames in secure mode */
+	{ "/soc@0/gpu@3d00000/secure-stream", RW, PLAY | RECORD },
+#endif
 	{ "/soc@0/video-codec@aa00000/secure-bitstream", RW, PLAY | RECORD },
 	{ "/soc@0/video-codec@aa00000/secure-non-pixel", RW, PLAY | RECORD },
 	{ "/soc@0/video-codec@aa00000/secure-pixel", RW, PLAY | RECORD },

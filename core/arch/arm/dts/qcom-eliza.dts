@@ -89,9 +89,14 @@
 			reg = <0x0 0x03d00000 0x0 0x40000>;
 			status = "disabled";
 
+			/*
+			 * Grants land in the window the kernel makes the GPU
+			 * trusted range, inside the GPU's user address space
+			 */
 			secure-stream {
 				iommus = <&adreno_smmu 0x2 0x0>;
 				iommu-protected;
+				qcom,iova-window = <0x1 0x80000000 0x0 0x10000000>;
 			};
 		};
 

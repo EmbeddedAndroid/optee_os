@@ -462,6 +462,37 @@ static bool late_smmu(const void *fdt __unused, int smmu_node __unused)
 }
 #endif
 
+/*
+ * "qcom,iova-window = <start size>" (two cells each) replaces the 32-bit
+ * default window: the GPU's protected buffers must sit at addresses of its
+ * user address space, inside the range the kernel makes trusted
+ */
+static void iova_window(const void *fdt, int node, struct dev *d)
+{
+	const fdt32_t *c = NULL;
+	uint64_t start = 0;
+	uint64_t size = 0;
+	int len = 0;
+
+	c = fdt_getprop(fdt, node, "qcom,iova-window", &len);
+	if (!c)
+		return;
+	if (len != 4 * 4) {
+		EMSG("qcom-smmu: qcom,iova-window: need 4 cells");
+		return;
+	}
+	start = ((uint64_t)fdt32_to_cpu(c[0]) << 32) | fdt32_to_cpu(c[1]);
+	size = ((uint64_t)fdt32_to_cpu(c[2]) << 32) | fdt32_to_cpu(c[3]);
+	if (!size || start + size < start ||
+	    !IS_ALIGNED(start | size, SMALL_PAGE_SIZE) ||
+	    start + size > BIT64(36)) {
+		EMSG("qcom-smmu: qcom,iova-window: bad window");
+		return;
+	}
+	d->win_start = start;
+	d->win_end = start + size;
+}
+
 static TEE_Result qcom_smmu_devperm_init(void)
 {
 	void *fdt = get_embedded_dt();
@@ -501,6 +532,7 @@ static TEE_Result qcom_smmu_devperm_init(void)
 		};
 		if (d->smmu_node < 0)
 			continue;
+		iova_window(fdt, node, d);
 		if (!d->policy)
 			IMSG("qcom-smmu: %s: no policy, no grants", path);
 		nr_devs++;
