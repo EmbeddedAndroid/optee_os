@@ -39,4 +39,8 @@
 #define TURING_BASE			UL(0x24000000)
 #define TURING_SIZE			UL(0x02400000)
 
+/* SMEM, holding the socinfo item the DSP boot parameters come from */
+#define SMEM_BASE			UL(0x82700000)
+#define SMEM_SIZE			UL(0x00400000)
+
 #endif /* TARGET_CONFIG_H */
