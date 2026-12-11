@@ -88,5 +88,24 @@
 			reg = <0x0 0x15000000 0x0 0x100000>;
 			#iommu-cells = <2>;
 		};
+
+		remoteproc@32300000 {
+			compatible = "qcom,eliza-cdsp-pas";
+			reg = <0x0 0x32300000 0x0 0x10000>;
+			status = "disabled";
+
+			glink-edge {
+				fastrpc {
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					compute-cb@9 {
+						reg = <9>;
+						iommus = <&apps_smmu 0x0c09 0x0>;
+						iommu-protected;
+					};
+				};
+			};
+		};
 	};
 };
