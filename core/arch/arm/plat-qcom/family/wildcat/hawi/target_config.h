@@ -11,4 +11,23 @@
 
 #define QCOM_RNG_REG_BASE		UL(0x010c1000)
 
+#define GCC_BASE			UL(0x00100000)
+#define GCC_SIZE			UL(0x00200000)
+
+/* TCSR Turing halt block (CORE_TOP_CSR) */
+#define TCSR_TURING_BASE		UL(0x03af4000)
+#define TCSR_TURING_SIZE		UL(0x00001000)
+
+/* RPMH_PDC_COMPUTE_SYNC_RESET */
+#define RPMH_PDC_COMPUTE_BASE		UL(0x0b5ec000)
+#define RPMH_PDC_COMPUTE_SIZE		UL(0x00001000)
+
+/* AOSS_CC_COMPUTESS_RESTART */
+#define AOSS_CC_RESTART_BASE		UL(0x0c2f7000)
+#define AOSS_CC_RESTART_SIZE		UL(0x00001000)
+
+/* Turing (CDSP) subsystem window, up to the QDSP6SS clock controller */
+#define TURING_BASE			UL(0x24000000)
+#define TURING_SIZE			UL(0x02400000)
+
 #endif /* TARGET_CONFIG_H */
