@@ -53,14 +53,16 @@ register_phys_mem(MEM_AREA_IO_NSEC, CAMCC_BASE, CAMCC_SIZE);
 
 /*
  * The full CSIDs 0 to 2 and their TFEs. CSID domain 16 is secure, one
- * 5-bit field per path (PPP0, IPP1, IPP0; RDI3..0). The TFE, OFE and IPE
- * values protect every pixel output and leave the STATS ones (and the
+ * 5-bit field per path (PPP0, IPP1, IPP0; RDI3..0). Each CSID's CSI2_RX
+ * secure block (TPG disable, PHY and lane mask) is at +0xc. The TFE, OFE
+ * and IPE values protect every pixel output and leave the STATS ones (and the
  * TFE's PDAF_3) normal, so 3A keeps running in Linux.
  */
 static const struct camsec_plat plat = {
 	.ncsid = 3,
 	.csid_dom = { 0x0ad26000, 0x0ad29000, 0x0ad2c000 },
 	.csid_dom_secure = { 0x10001010, 0x10101010 },
+	.csid_sec = { 0x0ad2600c, 0x0ad2900c, 0x0ad2c00c },
 	.tfe_cp = { CAM_TOP_SEC_BASE + 0x64, CAM_TOP_SEC_BASE + 0x68,
 		    CAM_TOP_SEC_BASE + 0x6c },
 	.tfe_cp_secure = 0x87b801ff,

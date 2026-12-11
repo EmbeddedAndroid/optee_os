@@ -11,6 +11,10 @@
 
 #include "camsec_core.h"
 
+#define CSID_SEC_TPG_DISABLE	0x1u
+#define CSID_SEC_MASK_RESET	0x7fffffu
+#define CSID_SEC_MASK_PHY_SEL	0xffffu
+
 static unsigned int single_csid(const struct camsec_hw *hw, uint32_t mask)
 {
 	unsigned int n = 0;
@@ -32,13 +36,24 @@ static void icp_set(const struct camsec_hw *hw, bool on, uint32_t ipe_open)
 	hw->wr(hw->ctx, p->ipe_cp, on ? p->ipe_cp_secure & ~ipe_open : 0);
 }
 
-static void csid_set(const struct camsec_hw *hw, unsigned int n, bool on)
+static void csid_set(const struct camsec_hw *hw, unsigned int n, bool on,
+		     uint32_t phy)
 {
 	const struct camsec_plat *p = hw->plat;
+	uint32_t lanes_open = CSID_SEC_MASK_RESET & ~CSID_SEC_MASK_PHY_SEL;
 
+	/* Only the sensor's PHY may feed the CSID while it is secure */
+	if (on) {
+		hw->wr(hw->ctx, p->csid_sec[n], CSID_SEC_TPG_DISABLE);
+		hw->wr(hw->ctx, p->csid_sec[n] + 4, lanes_open | phy);
+	}
 	hw->wr(hw->ctx, p->csid_dom[n], on ? p->csid_dom_secure[0] : 0);
 	hw->wr(hw->ctx, p->csid_dom[n] + 4, on ? p->csid_dom_secure[1] : 0);
 	hw->wr(hw->ctx, p->tfe_cp[n], on ? p->tfe_cp_secure : 0);
+	if (!on) {
+		hw->wr(hw->ctx, p->csid_sec[n] + 4, CSID_SEC_MASK_RESET);
+		hw->wr(hw->ctx, p->csid_sec[n], 0);
+	}
 }
 
 TEE_Result camsec_protect(struct camsec_state *s, const struct camsec_hw *hw,
@@ -46,10 +61,12 @@ TEE_Result camsec_protect(struct camsec_state *s, const struct camsec_hw *hw,
 			  uint32_t fresh, uint32_t *token)
 {
 	unsigned int n = single_csid(hw, csid_mask);
+	uint32_t phy = lanes & CAMSEC_LANES_PHY;
 	struct camsec_csid *c = NULL;
 	unsigned int i = 0;
 
-	if (n >= CAMSEC_MAX_CSID || !lanes)
+	if (n >= CAMSEC_MAX_CSID || lanes & ~CAMSEC_LANES_VALID || !phy ||
+	    phy & (phy - 1))
 		return TEE_ERROR_BAD_PARAMETERS;
 	c = &s->csid[n];
 	if (c->token)
@@ -70,7 +87,7 @@ TEE_Result camsec_protect(struct camsec_state *s, const struct camsec_hw *hw,
 		s->ipe_open = 0;
 		icp_set(hw, true, 0);
 	}
-	csid_set(hw, n, true);
+	csid_set(hw, n, true, phy);
 	*token = c->token;
 	return TEE_SUCCESS;
 }
@@ -89,7 +106,7 @@ TEE_Result camsec_unprotect(struct camsec_state *s, const struct camsec_hw *hw,
 	if (!hw->powered(hw->ctx))
 		return TEE_ERROR_BAD_STATE;
 
-	csid_set(hw, n, false);
+	csid_set(hw, n, false, 0);
 	if (!--s->icp_users) {
 		icp_set(hw, false, 0);
 		s->icp_owner = 0;

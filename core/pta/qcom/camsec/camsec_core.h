@@ -11,6 +11,12 @@
 
 #define CAMSEC_MAX_CSID		5
 #define CAMSEC_MAX_PORTS	16
+/*
+ * The driver's PHY lane selection mask: the PHY (one bit), C-PHY lanes,
+ * D-PHY lanes
+ */
+#define CAMSEC_LANES_PHY	0xffu
+#define CAMSEC_LANES_VALID	(CAMSEC_LANES_PHY | 0x70000u | 0xf000000u)
 
 /* Where a platform keeps its camera security registers, and their values */
 struct camsec_plat {
@@ -19,6 +25,8 @@ struct camsec_plat {
 	/* DOMAIN_ID_CFG0 of each CSID, CFG1 at +4 */
 	uint64_t csid_dom[CAMSEC_MAX_CSID];
 	uint32_t csid_dom_secure[2];
+	/* CSI2_RX_SECURE_CFG0 of each CSID, SECURE_MASK_CFG0 at +4 */
+	uint64_t csid_sec[CAMSEC_MAX_CSID];
 	/* CP_MAPPING_CTRL of the CSID's TFE */
 	uint64_t tfe_cp[CAMSEC_MAX_CSID];
 	uint32_t tfe_cp_secure;

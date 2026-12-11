@@ -14,9 +14,9 @@
  * its frames come from. No other caller is accepted.
  *
  * What a session protects stays owned by that session: closing it (or
- * the camera driver's TEE context going away) unprotects it. The PHY
- * lanes the driver names are recorded and reported, not yet bound to the
- * CSID in hardware.
+ * the camera driver's TEE context going away) unprotects it. While a
+ * CSID is protected it takes data only from the PHY the driver names; the
+ * lanes are recorded and reported, not bound in hardware.
  */
 #define PTA_QCOM_CAMSEC_UUID { 0x2a7c3b61, 0x8d4e, 0x4f0a, \
 		{ 0xb5, 0x19, 0x6e, 0x30, 0xc2, 0x8f, 0x47, 0xd1 } }
@@ -27,7 +27,9 @@
  *
  * [in]     value[0].a: CSID mask (exactly one CSID), value[0].b: CDM mask
  * [in]     value[1].a: VC mask
- * [in]     value[2].a: PHY lane selection mask
+ * [in]     value[2].a: PHY lane selection mask: BIT(PHY) in bits 7:0,
+ *          C-PHY lanes in bits 18:16, D-PHY lanes in bits 27:24, no other
+ *          bit; while protected the CSID takes data from that PHY only
  * [inout]  value[3].a: 1 protect, 0 unprotect; out: the session token
  *          (protect), to be given back in value[3].b on unprotect
  *
@@ -60,8 +62,8 @@
  * [in]     value[0].a: CSID index
  * [out]    value[1].a: 1 protected, 0 not; value[1].b: epoch (incremented
  *          on every protect and unprotect of this CSID)
- * [out]    value[2].a: PHY lane selection mask as the driver gave it (not
- *          enforced by the hardware), value[2].b: VC mask
+ * [out]    value[2].a: PHY lane selection mask as the driver gave it (the
+ *          PHY is enforced, the lanes are not), value[2].b: VC mask
  *
  * A consumer reads it before and after it uses a frame and drops the
  * frame if the epoch moved or the CSID is not protected.
