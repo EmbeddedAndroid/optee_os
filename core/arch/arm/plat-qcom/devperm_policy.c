@@ -12,6 +12,8 @@
 #define PLAY		BIT(MOBJ_USE_CASE_SEC_VIDEO_PLAY)
 #define RECORD		BIT(MOBJ_USE_CASE_SEC_VIDEO_RECORD)
 #define COMPUTE		BIT(MOBJ_USE_CASE_SEC_COMPUTE)
+#define AUDIO		BIT(MOBJ_USE_CASE_SEC_AUDIO)
+#define ADSP_DAIS	"/soc@0/remoteproc@3000000/glink-edge/gpr/service@1/dais"
 #define DPU		"/soc@0/display-subsystem@ae00000/display-controller@ae01000"
 #define CDSP		"/soc@0/remoteproc@32300000/glink-edge/fastrpc"
 
@@ -22,8 +24,10 @@
  * decoded frames and the camera preview, which is a recording buffer.
  * A cDSP process in the content protection zone only reads decoded
  * frames and writes only its own memory, which no other device reaches.
+ * The ADSP only reads protected audio it plays, and nothing else.
  */
 static const struct plat_devperm_policy policy[] = {
+	{ ADSP_DAIS "/secure-stream", PTA_DEVPERM_READ, AUDIO },
 #if defined(CFG_QCOM_GPU_SECURE_STREAM)
 	/* The GPU renders into protected frames in secure mode */
 	{ "/soc@0/gpu@3d00000/secure-stream", RW, PLAY | RECORD },

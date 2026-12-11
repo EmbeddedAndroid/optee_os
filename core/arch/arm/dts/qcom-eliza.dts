@@ -34,6 +34,30 @@
 		#size-cells = <2>;
 		ranges = <0 0 0 0 0x10 0>;
 
+		remoteproc@3000000 {
+			compatible = "qcom,eliza-adsp-pas";
+			reg = <0x0 0x03000000 0x0 0x10000>;
+			status = "disabled";
+
+			glink-edge {
+				gpr {
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					service@1 {
+						reg = <1>;
+
+						dais {
+							secure-stream {
+								iommus = <&apps_smmu 0x1002 0x0>;
+								iommu-protected;
+							};
+						};
+					};
+				};
+			};
+		};
+
 		video-codec@aa00000 {
 			compatible = "qcom,eliza-iris";
 			reg = <0x0 0x0aa00000 0x0 0xf0000>;
