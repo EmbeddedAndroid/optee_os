@@ -43,8 +43,13 @@
  * [out]     value[3].a  First page number of the device address
  * [out]     value[3].b  Grant ID
  *
+ * In some use cases a device may only read: it then gets the buffer
+ * read-only whatever it asks for. The returned grant does not say which
+ * permissions were given.
+ *
  * TEE_ERROR_ACCESS_DENIED - not lent protected memory, a use case the
- *	device may not get, or permissions wider than the device's
+ *	device may not get, permissions wider than the device's, or write
+ *	only in a use case where it may only read
  * TEE_ERROR_OUT_OF_MEMORY - no room in the device's address window or
  *	tables, or too many grants
  * TEE_ERROR_BAD_STATE - the device's translation is not as set up

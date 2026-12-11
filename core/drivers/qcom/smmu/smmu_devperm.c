@@ -115,7 +115,8 @@ static void window_free(struct dev *d, uint64_t addr)
 }
 
 static TEE_Result smmu_get_device(const char *path, uint32_t *id,
-				  uint32_t *perm, uint32_t *use_cases)
+				  uint32_t *perm, uint32_t *use_cases,
+				  uint32_t *read_use_cases)
 {
 	void *fdt = get_embedded_dt();
 	int node = 0;
@@ -134,6 +135,7 @@ static TEE_Result smmu_get_device(const char *path, uint32_t *id,
 		*id = i;
 		*perm = devs[i].policy->perm;
 		*use_cases = devs[i].policy->use_cases;
+		*read_use_cases = devs[i].policy->read_use_cases;
 		return TEE_SUCCESS;
 	}
 	return TEE_ERROR_ITEM_NOT_FOUND;

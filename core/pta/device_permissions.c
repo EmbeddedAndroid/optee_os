@@ -27,6 +27,7 @@ struct device {
 	uint32_t dev;
 	uint32_t perm;
 	uint32_t use_cases;
+	uint32_t read_use_cases;
 };
 
 struct grant {
@@ -87,7 +88,8 @@ static TEE_Result get_device(uint32_t ptypes, TEE_Param p[TEE_NUM_PARAMS])
 	if (strnlen(path, p[0].memref.size) == p[0].memref.size)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	res = backend->get_device(path, &d.dev, &d.perm, &d.use_cases);
+	res = backend->get_device(path, &d.dev, &d.perm, &d.use_cases,
+				  &d.read_use_cases);
 	if (res)
 		return res;
 	d.perm &= PERM_MASK;
@@ -150,6 +152,12 @@ static TEE_Result grant(uint32_t ptypes, TEE_Param p[TEE_NUM_PARAMS])
 	if (protmem_lend_pin(pa, size, &uc))
 		return TEE_ERROR_ACCESS_DENIED;
 	if (!(d->use_cases & BIT(uc))) {
+		res = TEE_ERROR_ACCESS_DENIED;
+		goto err;
+	}
+	if (d->read_use_cases & BIT(uc))
+		perm &= ~PTA_DEVPERM_WRITE;
+	if (!perm) {
 		res = TEE_ERROR_ACCESS_DENIED;
 		goto err;
 	}

@@ -24,6 +24,7 @@ struct mock_dev {
 	const char *path;
 	uint32_t perm;
 	uint32_t use_cases;
+	uint32_t read_use_cases;
 	uint64_t window;	/* device address of the first page */
 	unsigned int pages;	/* window size */
 	bool stuck;		/* unmap fails, as on a TLB sync timeout */
@@ -52,12 +53,18 @@ static struct mock_dev mock_devs[] = {
 	{ .path = "/test/dev-many", .perm = PTA_DEVPERM_READ,
 	  .use_cases = PLAY, .window = 0x60000000,
 	  .pages = DEVPERM_MAX_GRANTS + 1 },
+	/* Reads playback buffers, writes recording ones */
+	{ .path = "/test/dev-reader", .perm = RW, .use_cases = PLAY | RECORD,
+	  .read_use_cases = PLAY, .window = 0x70000000, .pages = 8 },
 };
+
+static struct mock_dev *const reader_mock = mock_devs + 6;
 
 static uint32_t fill[DEVPERM_MAX_GRANTS];
 
 static TEE_Result mock_get_device(const char *path, uint32_t *dev,
-				  uint32_t *perm, uint32_t *use_cases)
+				  uint32_t *perm, uint32_t *use_cases,
+				  uint32_t *read_use_cases)
 {
 	size_t i = 0;
 
@@ -66,6 +73,7 @@ static TEE_Result mock_get_device(const char *path, uint32_t *dev,
 			*dev = i;
 			*perm = mock_devs[i].perm;
 			*use_cases = mock_devs[i].use_cases;
+			*read_use_cases = mock_devs[i].read_use_cases;
 			return TEE_SUCCESS;
 		}
 	}
@@ -223,7 +231,7 @@ static void run(void)
 	const paddr_t record = (paddr_t)RECORD_PFN << SMALL_PAGE_SHIFT;
 	TEE_Param p[TEE_NUM_PARAMS] = { };
 	uint32_t rw = 0, r = 0, small = 0, stuck = 0, disp = 0, perm = 0, h = 0;
-	uint32_t many = 0, n = 0, t = 0;
+	uint32_t many = 0, rd = 0, n = 0, t = 0;
 	TEE_Result res = TEE_SUCCESS;
 	uint32_t g1 = 0, g2 = 0, g3 = 0, g4 = 0, g = 0;
 	uint64_t a1 = 0, a = 0;
@@ -255,6 +263,8 @@ static void run(void)
 	CHECK(get("/test/dev-display", &disp, &perm) == TEE_SUCCESS &&
 	      perm == PTA_DEVPERM_READ);
 	CHECK(get("/test/dev-many", &many, &perm) == TEE_SUCCESS);
+	CHECK(get("/test/dev-reader", &rd, &perm) == TEE_SUCCESS &&
+	      perm == RW);
 
 	/* Grants and their refusals */
 	CHECK(grant(rw, RW, PLAY_PFN, 4, &a1, &g1) == TEE_SUCCESS &&
@@ -316,6 +326,39 @@ static void run(void)
 	CHECK(grant(rw, RW, PLAY_PFN, 1, &a, &g) == TEE_SUCCESS &&
 	      a == 0x10000000);
 	CHECK(revoke(rw, g) == TEE_SUCCESS);
+
+	/*
+	 * Read-only use case: whatever is asked and whoever else holds the
+	 * buffer, before or after
+	 */
+	CHECK(grant(rd, RW, PLAY_PFN + 2, 1, &a, &g1) == TEE_SUCCESS &&
+	      a == 0x70000000 && reader_mock->last == PTA_DEVPERM_READ);
+	CHECK(grant(rd, PTA_DEVPERM_WRITE, PLAY_PFN + 3, 1, &a, &g) ==
+	      TEE_ERROR_ACCESS_DENIED && live(rd) == 1);
+	CHECK(grant(rw, RW, PLAY_PFN + 2, 1, &a, &g2) == TEE_SUCCESS &&
+	      mock_devs[0].last == RW);
+	CHECK(grant(disp, PTA_DEVPERM_READ, PLAY_PFN + 2, 1, &a, &g3) ==
+	      TEE_SUCCESS);
+	CHECK(grant(rd, RW, PLAY_PFN + 2, 1, &a, &g4) == TEE_SUCCESS &&
+	      reader_mock->last == PTA_DEVPERM_READ);
+	CHECK(revoke(rd, g4) == TEE_SUCCESS && revoke(disp, g3) == TEE_SUCCESS);
+	CHECK(revoke(rw, g2) == TEE_SUCCESS);
+	/* Its other use case as asked */
+	CHECK(grant(rd, RW, RECORD_PFN, 1, &a, &g2) == TEE_SUCCESS &&
+	      reader_mock->last == RW);
+	CHECK(grant(rd, PTA_DEVPERM_READ, RECORD_PFN + 1, 1, &a, &g3) ==
+	      TEE_SUCCESS && reader_mock->last == PTA_DEVPERM_READ);
+	CHECK(grant(rd, PTA_DEVPERM_WRITE, RECORD_PFN + 1, 1, &a, &g4) ==
+	      TEE_SUCCESS && reader_mock->last == PTA_DEVPERM_WRITE);
+	CHECK(revoke(rd, g1) == TEE_SUCCESS && revoke(rd, g2) == TEE_SUCCESS);
+	CHECK(revoke(rd, g3) == TEE_SUCCESS && revoke(rd, g4) == TEE_SUCCESS);
+	CHECK(live(rd) == 0 && reader_mock->mapped == RW);
+	/* A refused grant left no pin */
+	CHECK(protmem_lend_retire(play, 16 * SMALL_PAGE_SIZE) == TEE_SUCCESS);
+	protmem_lend_remove(play, 16 * SMALL_PAGE_SIZE);
+	CHECK(!protmem_lend_add(MOBJ_USE_CASE_SEC_VIDEO_PLAY, play,
+				16 * SMALL_PAGE_SIZE));
+	protmem_lend_commit(play, 16 * SMALL_PAGE_SIZE);
 
 	/* The table fills: r holds one grant, the rest go to dev-many */
 	for (n = 0; n < DEVPERM_MAX_GRANTS; n++) {
