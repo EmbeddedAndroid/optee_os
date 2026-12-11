@@ -24,6 +24,9 @@ CFG_QCOM_GENI_UART ?= y
 CFG_QCOM_PROTMEM_SIZE ?= 0x100000
 # The same for the secure video record use case (secure camera capture)
 CFG_QCOM_PROTMEM_RECORD_SIZE ?= 0x100000
+# The same for secure compute: a cDSP process in the content protection
+# zone moves its 9 MiB heap there
+CFG_QCOM_PROTMEM_COMPUTE_SIZE ?= 0x2000000
 
 # The GENI UART is shared with the Linux kernel and an excessively long
 # wait period may lead to RCU stall warnings depending on system load.
