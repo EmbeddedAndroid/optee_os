@@ -235,6 +235,7 @@ struct mobj_ffa *mobj_ffa_sel1_spmc_new(uint64_t cookie,
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
 	case MOBJ_USE_CASE_TRUSTED_UI:
 	case MOBJ_USE_CASE_SEC_VIDEO_RECORD:
+	case MOBJ_USE_CASE_SEC_COMPUTE:
 		m = ffa_prm_new(num_pages, use_case);
 		break;
 	default:

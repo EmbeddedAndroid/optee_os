@@ -302,11 +302,13 @@ struct optee_msg_arg {
  * OPTEE_MSG_PROTMEM_SECURE_VIDEO_PLAY	 Secure Video Playback
  * OPTEE_MSG_PROTMEM_TRUSTED_UI		 Trusted UI
  * OPTEE_MSG_PROTMEM_SECURE_VIDEO_RECORD Secure Video Recording
+ * OPTEE_MSG_PROTMEM_SECURE_COMPUTE	 Secure Compute
  */
 #define OPTEE_MSG_PROTMEM_RESERVED		U(0)
 #define OPTEE_MSG_PROTMEM_SECURE_VIDEO_PLAY	U(1)
 #define OPTEE_MSG_PROTMEM_TRUSTED_UI		U(2)
 #define OPTEE_MSG_PROTMEM_SECURE_VIDEO_RECORD	U(3)
+#define OPTEE_MSG_PROTMEM_SECURE_COMPUTE	U(4)
 
 /*
  * Do a secure call with struct optee_msg_arg as argument
