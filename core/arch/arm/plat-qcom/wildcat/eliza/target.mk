@@ -53,6 +53,20 @@ CFG_QCOM_PAS_CAMERA ?= y
 
 # The GPU zap shader (PAS ID 13), needed for GPU secure mode.
 CFG_QCOM_PAS_GPU ?= n
+# The GPU protected stream (SID 2) on a bank of the GPU SMMU that OP-TEE
+# claims from the zap shader start, for buffers the device permissions
+# PTA grants to the GPU.
+CFG_QCOM_GPU_SECURE_STREAM ?= n
+ifeq ($(CFG_QCOM_GPU_SECURE_STREAM),y)
+ifneq ($(CFG_QCOM_PAS_GPU)-$(CFG_QCOM_SMMU_DEVPERM),y-y)
+$(error CFG_QCOM_GPU_SECURE_STREAM needs CFG_QCOM_PAS_GPU and CFG_QCOM_SMMU_DEVPERM)
+endif
+# Tables for a 256 MiB window of 4 KiB grants: 128 last-level tables and
+# the levels above them
+CFG_QCOM_GPU_STREAM_POOL_PAGES ?= 136
+# Both SMMU pools no longer fit 2 MiB of dynamic VA next to the stacks
+CFG_TEE_DYN_VASPACE_SIZE ?= (3 * 1024 * 1024)
+endif
 
 ifeq ($(CFG_QCOM_PAS_PTA),y)
 CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe

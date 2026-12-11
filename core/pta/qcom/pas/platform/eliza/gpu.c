@@ -3,8 +3,11 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
+#include <drivers/qcom/smmu.h>
+#include <inttypes.h>
 #include <io.h>
 #include <stdint.h>
+#include <trace.h>
 #include <util.h>
 
 #include "gpu.h"
@@ -16,6 +19,28 @@
 
 /* SECURESQEEN only: bit 1 disables the debug aperture protection */
 #define CP_TRUST_CONFIGURE_SECURESQEEN		BIT(0)
+
+#define ADRENO_SMMU_BASE	0x03da0000
+
+#ifdef CFG_QCOM_GPU_SECURE_STREAM
+/*
+ * The GPU protected stream's bank: claimed at the first start, programmed
+ * again at every later one, since Linux resets the GPU SMMU on resume
+ */
+static TEE_Result gpu_secure_stream(void)
+{
+	TEE_Result res = qcom_smmu_devperm_late_claim(ADRENO_SMMU_BASE);
+
+	if (res)
+		EMSG("GPU protected stream not claimed: %#"PRIx32, res);
+	return res;
+}
+#else
+static TEE_Result gpu_secure_stream(void)
+{
+	return TEE_SUCCESS;
+}
+#endif
 
 /* The zap shader image the last auth_and_reset started */
 static paddr_t started_base;
@@ -31,6 +56,10 @@ static paddr_t started_base;
 static TEE_Result gpu_arm(struct qcom_pas_data *data, paddr_t fw_base)
 {
 	vaddr_t base = io_pa_or_va(&data->base, data->size);
+	TEE_Result res = gpu_secure_stream();
+
+	if (res)
+		return res;
 
 	io_write32(base + GPU_CP_SECVID_UCODE_TRUSTED_BASE_LO,
 		   (uint32_t)fw_base);

@@ -12,7 +12,10 @@
 #include <initcall.h>
 #include <kernel/device_permissions.h>
 #include <kernel/dt.h>
+#include <kernel/mutex.h>
 #include <libfdt.h>
+#include <mm/core_memprot.h>
+#include <mm/core_mmu.h>
 #include <mm/mobj.h>
 #include <pta_device_permissions.h>
 #include <string.h>
@@ -51,6 +54,15 @@ struct dev {
 
 static struct dev devs[MAX_DEVS];
 static size_t nr_devs;
+/* The late claim runs from the PAS PTA, beside device permissions calls */
+static struct mutex devs_lock = MUTEX_INITIALIZER;
+
+#ifdef CFG_QCOM_GPU_SECURE_STREAM
+#define LATE_POOL_PAGES		CFG_QCOM_GPU_STREAM_POOL_PAGES
+/* The SMMU marked qcom,late-claim, claimed from its device's start */
+static int late_node = -1;
+static bool late_claimed;
+#endif
 
 static const struct plat_devperm_policy *find_policy(const char *path)
 {
@@ -114,9 +126,8 @@ static void window_free(struct dev *d, uint64_t addr)
 			d->used[i] = (struct extent){ };
 }
 
-static TEE_Result smmu_get_device(const char *path, uint32_t *id,
-				  uint32_t *perm, uint32_t *use_cases,
-				  uint32_t *read_use_cases)
+static TEE_Result get_device(const char *path, uint32_t *id, uint32_t *perm,
+			     uint32_t *use_cases, uint32_t *read_use_cases)
 {
 	void *fdt = get_embedded_dt();
 	int node = 0;
@@ -169,8 +180,8 @@ static TEE_Result smmu_allow(uint32_t id, enum mobj_use_case uc)
 	return p->allow ? p->allow(uc) : TEE_SUCCESS;
 }
 
-static TEE_Result smmu_map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
-			   uint64_t *dev_addr)
+static TEE_Result map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
+		      uint64_t *dev_addr)
 {
 	struct dev *d = devs + id;
 	TEE_Result res = TEE_SUCCESS;
@@ -197,7 +208,7 @@ static TEE_Result smmu_map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
 	return res;
 }
 
-static TEE_Result smmu_unmap(uint32_t id, uint64_t dev_addr, size_t size)
+static TEE_Result unmap(uint32_t id, uint64_t dev_addr, size_t size)
 {
 	TEE_Result res = TEE_SUCCESS;
 
@@ -210,8 +221,8 @@ static TEE_Result smmu_unmap(uint32_t id, uint64_t dev_addr, size_t size)
 	return res;
 }
 
-static TEE_Result smmu_info(uint32_t id, uint32_t *faults, uint32_t *syndrome,
-			    uint64_t *addr)
+static TEE_Result info(uint32_t id, uint32_t *faults, uint32_t *syndrome,
+		       uint64_t *addr)
 {
 	struct dev *d = devs + id;
 
@@ -223,6 +234,50 @@ static TEE_Result smmu_info(uint32_t id, uint32_t *faults, uint32_t *syndrome,
 	*addr = d->last_far;
 	d->faults = 0;
 	return TEE_SUCCESS;
+}
+
+static TEE_Result smmu_get_device(const char *path, uint32_t *id,
+				  uint32_t *perm, uint32_t *use_cases,
+				  uint32_t *read_use_cases)
+{
+	TEE_Result res = TEE_SUCCESS;
+
+	mutex_lock(&devs_lock);
+	res = get_device(path, id, perm, use_cases, read_use_cases);
+	mutex_unlock(&devs_lock);
+	return res;
+}
+
+static TEE_Result smmu_map(uint32_t id, paddr_t pa, size_t size, uint32_t perm,
+			   uint64_t *dev_addr)
+{
+	TEE_Result res = TEE_SUCCESS;
+
+	mutex_lock(&devs_lock);
+	res = map(id, pa, size, perm, dev_addr);
+	mutex_unlock(&devs_lock);
+	return res;
+}
+
+static TEE_Result smmu_unmap(uint32_t id, uint64_t dev_addr, size_t size)
+{
+	TEE_Result res = TEE_SUCCESS;
+
+	mutex_lock(&devs_lock);
+	res = unmap(id, dev_addr, size);
+	mutex_unlock(&devs_lock);
+	return res;
+}
+
+static TEE_Result smmu_info(uint32_t id, uint32_t *faults, uint32_t *syndrome,
+			    uint64_t *addr)
+{
+	TEE_Result res = TEE_SUCCESS;
+
+	mutex_lock(&devs_lock);
+	res = info(id, faults, syndrome, addr);
+	mutex_unlock(&devs_lock);
+	return res;
 }
 
 static const struct devperm_backend smmu_backend = {
@@ -281,14 +336,13 @@ static void read_holes(const void *fdt)
  * The device streams of one SMMU, and directly above them the firmware
  * streams other drivers own there
  */
-static void probe_smmu(void *fdt, int smmu_node)
+static TEE_Result claim_smmu(void *fdt, int smmu_node, vaddr_t base,
+			     size_t pool_pages, bool publish)
 {
 	struct qcom_smmu_stream_desc desc[2 * MAX_DEVS] = { };
 	size_t idx[MAX_DEVS] = { };
 	struct qcom_smmu *smmu = NULL;
 	TEE_Result res = TEE_SUCCESS;
-	vaddr_t base = 0;
-	size_t size = 0;
 	size_t nr_fw = 0;
 	size_t n = 0;
 	size_t i = 0;
@@ -300,29 +354,113 @@ static void probe_smmu(void *fdt, int smmu_node)
 		desc[n].nr_smr = 1;
 		idx[n++] = i;
 	}
-	if (dt_map_dev(fdt, smmu_node, &base, &size, DT_MAP_NON_SECURE)) {
-		EMSG("qcom-smmu: cannot map the SMMU");
-		return;
-	}
 	nr_fw = qcom_smmu_plat_fw_streams(fdt_reg_base_address(fdt, smmu_node),
 					  desc + n, ARRAY_SIZE(desc) - n);
 	res = qcom_smmu_probe(base, CFG_QCOM_SMMU_VMID_FIRST, desc, n + nr_fw,
-			      POOL_PAGES, &smmu);
+			      pool_pages, &smmu);
 	if (res) {
 		/* Every device of this SMMU then fails GET_DEVICE */
 		EMSG("qcom-smmu: %#"PRIxPA": streams not claimed: %#"PRIx32,
 		     fdt_reg_base_address(fdt, smmu_node), res);
-		return;
+		return res;
 	}
 	for (i = 0; i < n; i++)
 		devs[idx[i]].stream = qcom_smmu_get_stream(smmu, i);
-	if (qcom_smmu_publish(smmu))
+	if (publish && qcom_smmu_publish(smmu))
 		EMSG("qcom-smmu: %#"PRIxPA": slice not published",
 		     fdt_reg_base_address(fdt, smmu_node));
 	if (nr_fw)
 		qcom_smmu_plat_fw_claimed(fdt_reg_base_address(fdt, smmu_node),
 					  smmu, n);
+	return TEE_SUCCESS;
 }
+
+static void probe_smmu(void *fdt, int smmu_node)
+{
+	vaddr_t base = 0;
+	size_t size = 0;
+
+	if (dt_map_dev(fdt, smmu_node, &base, &size, DT_MAP_NON_SECURE)) {
+		EMSG("qcom-smmu: cannot map the SMMU");
+		return;
+	}
+	claim_smmu(fdt, smmu_node, base, POOL_PAGES, true);
+}
+
+#ifdef CFG_QCOM_GPU_SECURE_STREAM
+static bool late_smmu(const void *fdt, int smmu_node)
+{
+	if (!fdt_getprop(fdt, smmu_node, "qcom,late-claim", NULL))
+		return false;
+	if (late_node >= 0 && late_node != smmu_node) {
+		EMSG("qcom-smmu: one late SMMU only");
+		return true;
+	}
+	late_node = smmu_node;
+	return true;
+}
+
+/*
+ * The first call claims the streams of the late SMMU at @pa. They are not
+ * published since the hypervisor does not own that SMMU. Later calls
+ * program them again: the host SMMU driver resets every group and bank
+ * when the SMMU resumes, so unlike partition rule 2 the stream is rebound
+ * on each start, and the kernel starts the zap shader on every GPU init.
+ * The SMMU is mapped non-secure like apps_smmu: the driver uses the
+ * non-secure programming interface. Its registers are reachable only
+ * while the GPU is powered, so callers hold it on.
+ */
+static TEE_Result late_claim(paddr_t pa)
+{
+	void *fdt = get_embedded_dt();
+	TEE_Result res = TEE_SUCCESS;
+	unsigned int intact = 0;
+	size_t size = 0;
+	vaddr_t va = 0;
+	size_t i = 0;
+
+	if (!fdt || late_node < 0 ||
+	    fdt_reg_base_address(fdt, late_node) != pa)
+		return TEE_ERROR_ITEM_NOT_FOUND;
+
+	if (!late_claimed) {
+		size = fdt_reg_size(fdt, late_node);
+		if (size == DT_INFO_INVALID_REG_SIZE)
+			return TEE_ERROR_BAD_PARAMETERS;
+		va = (vaddr_t)core_mmu_add_mapping(MEM_AREA_IO_NSEC, pa, size);
+		if (!va)
+			return TEE_ERROR_GENERIC;
+		res = claim_smmu(fdt, late_node, va, LATE_POOL_PAGES, false);
+		if (!res)
+			late_claimed = true;
+		return res;
+	}
+
+	for (i = 0; i < nr_devs; i++) {
+		if (devs[i].smmu_node != late_node || !devs[i].stream)
+			continue;
+		res = qcom_smmu_rearm(devs[i].stream, &intact);
+		if (res)
+			return res;
+	}
+	return TEE_SUCCESS;
+}
+
+TEE_Result qcom_smmu_devperm_late_claim(paddr_t pa)
+{
+	TEE_Result res = TEE_SUCCESS;
+
+	mutex_lock(&devs_lock);
+	res = late_claim(pa);
+	mutex_unlock(&devs_lock);
+	return res;
+}
+#else
+static bool late_smmu(const void *fdt __unused, int smmu_node __unused)
+{
+	return false;
+}
+#endif
 
 static TEE_Result qcom_smmu_devperm_init(void)
 {
@@ -373,7 +511,7 @@ static TEE_Result qcom_smmu_devperm_init(void)
 		for (j = 0; j < i; j++)
 			if (devs[j].smmu_node == devs[i].smmu_node)
 				break;
-		if (j == i)
+		if (j == i && !late_smmu(fdt, devs[i].smmu_node))
 			probe_smmu(fdt, devs[i].smmu_node);
 	}
 

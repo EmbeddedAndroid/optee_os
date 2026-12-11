@@ -136,6 +136,13 @@ void qcom_smmu_stream_layout(struct qcom_smmu_stream *s, unsigned int *smr0,
 			     unsigned int *nr_smr, unsigned int *cb,
 			     uint32_t *vmid);
 
+/*
+ * Claim the streams of the SMMU at @pa that the embedded DT marks
+ * qcom,late-claim, or program them again once claimed. Called with that
+ * SMMU powered.
+ */
+TEE_Result qcom_smmu_devperm_late_claim(paddr_t pa);
+
 /* Table pages in use, for tests */
 size_t qcom_smmu_pool_used(struct qcom_smmu *smmu);
 
