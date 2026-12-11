@@ -25,3 +25,17 @@ CFG_TA_RAM_VA_SIZE ?= 0x01e00000
 # Take random numbers from the TZ PRNG instead of the software PRNG.
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
+
+CFG_DRIVERS_CLK ?= y
+CFG_DRIVERS_QCOM_CLK ?= y
+
+CFG_QCOM_PAS_PTA ?= y
+
+ifeq ($(CFG_QCOM_PAS_PTA),y)
+$(call force,CFG_QCOM_SMEM,y)
+$(call force,CFG_QCOM_SOCINFO,y)
+# Late mappings: SMEM stays mapped (about 10 MiB at the 2 MiB granule) and
+# the PAS maps its resources on top
+CFG_RESERVED_VASPACE_SIZE ?= (24 * 1024 * 1024)
+CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
+endif
