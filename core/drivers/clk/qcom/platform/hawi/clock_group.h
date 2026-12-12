@@ -52,6 +52,12 @@
 /* SPEL, relative to SPEL_CONFIG_BASE */
 #define SPEL_SYS_NSP_PWR_FSM_STATUS		0x448
 #define SPEL_NSP_FSM_STATUS_MASK		GENMASK_32(2, 0)
+#define SPEL_NSP_FSM_PARKED			0x4
+
+/* Compute PDC sequencer, relative to RPMH_PDC_COMPUTE_SEQ_BASE */
+#define PDC_SEQ_PWR_CTRL_OVERRIDE_MASK		0x530
+#define PDC_SEQ_PWR_CTRL_OVERRIDE_VAL		0x534
+#define PDC_SEQ_PWR_CTRL_SPEL			BIT(10)
 
 /* Q6 core RCG: hardware clock control, source 2 (the Q6 PLL), no divider */
 #define Q6RCG_CFG_VALUE				0x100201

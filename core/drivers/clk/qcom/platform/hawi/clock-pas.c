@@ -26,6 +26,8 @@ register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_COMPUTE_BASE,
 		  RPMH_PDC_COMPUTE_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, AOSS_CC_RESTART_BASE, AOSS_CC_RESTART_SIZE);
 register_phys_mem(MEM_AREA_IO_SEC, SPEL_CONFIG_BASE, SPEL_CONFIG_SIZE);
+register_phys_mem(MEM_AREA_IO_SEC, RPMH_PDC_COMPUTE_SEQ_BASE,
+		  RPMH_PDC_COMPUTE_SEQ_SIZE);
 
 /* Taycan EHA-T PLL registers, relative to the PLL */
 #define PLL_MODE			0x0
@@ -50,6 +52,8 @@ register_phys_mem(MEM_AREA_IO_SEC, SPEL_CONFIG_BASE, SPEL_CONFIG_SIZE);
 #define TURING_HALT_TIMEOUT_US		1000
 /* At least nine sleep clock cycles for the restart to propagate */
 #define TURING_RESTART_HOLD_US		300
+/* SPEL parks its NSP power FSM within 5 us of the PDC override */
+#define SPEL_PARK_TIMEOUT_US		5
 
 static bool setup_done[QCOM_CLKS_MAX];
 
@@ -215,9 +219,11 @@ static void turing_vapss_halt(vaddr_t turing)
  * The CDSP is not woken first when it is power collapsed: a collapsed QDSP6
  * has no outstanding transactions and acknowledges the halt at once.
  *
- * Halting SPEL DMA traffic into the NSP is not implemented, so the restart
- * is refused once SPEL has started on the NSP. Its clock branch in the AOSS
- * clock controller is not read first: that aborts from the secure world.
+ * Once SPEL has started on the NSP, the compute PDC power control override
+ * parks its NSP power FSM first so that SPEL cannot reach the NSP during the
+ * restart. The override is left set, as the downstream TZ does. The SPEL
+ * clock branch in the AOSS clock controller is not read first: that aborts
+ * from the secure world.
  */
 static TEE_Result turing_reset(void)
 {
@@ -227,19 +233,31 @@ static TEE_Result turing_reset(void)
 	vaddr_t pdc = map(RPMH_PDC_COMPUTE_BASE, RPMH_PDC_COMPUTE_SIZE);
 	vaddr_t aoss = map(AOSS_CC_RESTART_BASE, AOSS_CC_RESTART_SIZE);
 	vaddr_t spel = map(SPEL_CONFIG_BASE, SPEL_CONFIG_SIZE);
+	vaddr_t pdc_seq = map(RPMH_PDC_COMPUTE_SEQ_BASE,
+			      RPMH_PDC_COMPUTE_SEQ_SIZE);
 	vaddr_t cfg_ahb = gcc + GCC_TURING_CFG_AHB_CBCR;
 	uint32_t cfg_ahb_on = 0;
 	uint32_t val = 0;
 	TEE_Result res = TEE_SUCCESS;
 
-	if (!gcc || !turing || !tcsr || !pdc || !aoss || !spel)
+	if (!gcc || !turing || !tcsr || !pdc || !aoss || !spel || !pdc_seq)
 		return TEE_ERROR_GENERIC;
 
 	val = io_read32(spel + SPEL_SYS_NSP_PWR_FSM_STATUS) &
 	      SPEL_NSP_FSM_STATUS_MASK;
 	if (val) {
-		EMSG("SPEL NSP FSM active (%#"PRIx32"), not restarting", val);
-		return TEE_ERROR_NOT_SUPPORTED;
+		io_write32(pdc_seq + PDC_SEQ_PWR_CTRL_OVERRIDE_MASK,
+			   PDC_SEQ_PWR_CTRL_SPEL);
+		io_write32(pdc_seq + PDC_SEQ_PWR_CTRL_OVERRIDE_VAL,
+			   PDC_SEQ_PWR_CTRL_SPEL);
+		if (IO_READ32_POLL_TIMEOUT(spel + SPEL_SYS_NSP_PWR_FSM_STATUS,
+					   val,
+					   (val & SPEL_NSP_FSM_STATUS_MASK) ==
+					   SPEL_NSP_FSM_PARKED, 1,
+					   SPEL_PARK_TIMEOUT_US)) {
+			EMSG("SPEL NSP FSM not parked (%#"PRIx32")", val);
+			return TEE_ERROR_BUSY;
+		}
 	}
 
 	cfg_ahb_on = io_read32(cfg_ahb) & CBCR_BRANCH_ENABLE_BIT;
