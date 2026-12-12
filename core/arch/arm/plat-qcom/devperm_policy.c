@@ -23,7 +23,8 @@
  * camera captures only into recording buffers. The display only reads:
  * decoded frames and the camera preview, which is a recording buffer.
  * A cDSP process in the content protection zone only reads decoded
- * frames and writes only its own memory, which no other device reaches.
+ * frames and camera frames, and writes only its own memory, which no
+ * other device reaches.
  * The ADSP only reads protected audio it plays, and nothing else.
  */
 static const struct plat_devperm_policy policy[] = {
@@ -39,7 +40,7 @@ static const struct plat_devperm_policy policy[] = {
 #if defined(CFG_QCOM_DEVPERM_DISPLAY)
 	{ DPU "/secure-fetch", PTA_DEVPERM_READ, PLAY | RECORD },
 #endif
-	{ CDSP "/compute-cb@9", RW, PLAY | COMPUTE, PLAY },
+	{ CDSP "/compute-cb@9", RW, PLAY | RECORD | COMPUTE, PLAY | RECORD },
 };
 
 const struct plat_devperm_policy *plat_devperm_policy(size_t *count)
