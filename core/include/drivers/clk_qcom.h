@@ -148,6 +148,8 @@ qcom_clk_get_dfs_rates_array(struct clk *clk __unused,
 TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group);
 TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group);
 TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group);
+/* Number of LPI TCM banks the LPASS clock group turns on */
+void qcom_clock_pas_set_lpi_tcm_banks(unsigned int banks);
 #else
 static inline TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group
 					       __unused)
@@ -165,6 +167,11 @@ static inline TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group
 					      __unused)
 {
 	return TEE_ERROR_NOT_SUPPORTED;
+}
+
+static inline void qcom_clock_pas_set_lpi_tcm_banks(unsigned int banks
+						    __unused)
+{
 }
 #endif
 

@@ -12,6 +12,7 @@
 #include <platform_config.h>
 #include <stdint.h>
 #include <trace.h>
+#include <util.h>
 
 #include "clock_group.h"
 
@@ -68,6 +69,7 @@ register_phys_mem(MEM_AREA_IO_SEC, LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
 #define LPASS_RESTART_SETTLE_US		100
 
 static bool setup_done[QCOM_CLKS_MAX];
+static unsigned int lpi_tcm_banks = LPASS_LPI_TCM_BLOCKS;
 
 static vaddr_t map(paddr_t pa, size_t size)
 {
@@ -151,7 +153,7 @@ static TEE_Result lpass_setup(void)
 	if (res)
 		return res;
 
-	for (n = 0; n < LPASS_LPI_TCM_BLOCKS; n++)
+	for (n = 0; n < lpi_tcm_banks; n++)
 		io_setbits32(lpass + LPASS_LPI_TCM_BLOCK_CBCR(n),
 			     LPI_TCM_FORCE_MEM_CORE_ON |
 			     CBCR_BRANCH_ENABLE_BIT);
@@ -286,6 +288,11 @@ static TEE_Result turing_start(void)
 	return qcom_clock_set_rate(cc + TURING_QDSP6SS_CORE_CFG_RCGR,
 				   cc + TURING_QDSP6SS_CORE_CMD_RCGR,
 				   Q6RCG_CFG_VALUE);
+}
+
+void qcom_clock_pas_set_lpi_tcm_banks(unsigned int banks)
+{
+	lpi_tcm_banks = MIN(banks, (unsigned int)LPASS_LPI_TCM_BLOCKS);
 }
 
 TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)
