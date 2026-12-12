@@ -8,6 +8,45 @@
 
 /* GCC, relative to GCC_BASE */
 #define GCC_TURING_CFG_AHB_CBCR			0x45010
+#define GCC_DDRSS_LPASS_SHUB_CBCR		0x4515c
+#define GCC_LPASS_CFG_NOC_SWAY_CBCR		0x47000
+#define GCC_QMIP_LPASS_QTB_AHB_CBCR		0x47004
+#define GCC_LPASS_AON_NOC_DDRSS_SHUB_CBCR	0x47018
+#define GCC_LPASS_LPICX_NOC_DDRSS_SHUB_CBCR	0x47020
+#define GCC_LPASS_AGGRE_NOC_DDRSS_SHUB_CBCR	0x47028
+#define GCC_CFG_NOC_LPASS_CBCR			0x47190
+#define GCC_HYP_VOTE_LPASS_QTB_CLK		0x7c004
+#define GCC_HYP_VOTE_LPASS_QTB_GDS		0x7c040
+#define GCC_LPASS_QTB_AHB_CBCR			0x9903c
+#define GCC_LPASS_AUDIO_QTB_CBCR		0x99040
+
+/* LPASS, relative to LPASS_BASE */
+#define LPASS_QDSP6SS_PLL			0x1040000
+#define LPASS_QDSP6SS_CC			0x1048000
+#define LPASS_AON_CC_Q6_AHBS_CBCR		0x1511020
+#define LPASS_AON_CC_Q6_ATBM_CBCR		0x1512010
+#define LPASS_AON_CC_Q6_MISC			0x1515000
+#define LPASS_AON_CC_PDC_HM_RETENTION_VOTE	0x151f100
+#define LPASS_AON_CC_PDC_HM_GDSCR		0x1520090
+#define LPASS_AON_CC_Q6_AXIM_CBCR		0x1521034
+#define LPASS_AON_CC_LPI_NOC_HS_CBCR		0x1521038
+#define LPASS_RSC_WAIT_EVENT_OVRD_MASK		0x15e0018
+#define LPASS_LPI_TCM_BLOCK_CBCR(n)		(0x1a6a000 + 4 * (n))
+#define LPASS_LPI_TCM_AXIS_HS_CBCR		0x1a6a400
+#define LPASS_LPI_NOC_HS_CLK_ENABLE_LOW		0x1c34050
+
+/* LPASS QDSP6SS core clock controller, relative to LPASS_QDSP6SS_CC */
+#define LPASS_QDSP6SS_CORE_CMD_RCGR		0x20
+#define LPASS_QDSP6SS_CORE_CFG_RCGR		0x24
+#define LPASS_QDSP6SS_CORE_CBCR			0x40
+
+/* LPI TCM: 3 MiB in twelve 256 KiB banks */
+#define LPASS_LPI_TCM_BLOCKS			12
+#define LPI_TCM_FORCE_MEM_CORE_ON		BIT(14)
+#define Q6_REF_CLK_SEL_RO_PLL			BIT(0)
+#define PDC_HM_SECURE_HW_CONTROL_OVERRIDE	BIT(1)
+#define LPI_NOC_HS_NANO_RCG_EN			BIT(0)
+#define LPASS_RSC_WAIT_EVENT_OVRD		0x8
 
 /* Turing, relative to TURING_BASE */
 #define TURING_VAPSS_GDSR			0x2008098
@@ -26,7 +65,9 @@
 #define TURING_QDSP6SS_CORE_CMD_RCGR		0x20
 #define TURING_QDSP6SS_CORE_CFG_RCGR		0x24
 
+#define GDSCR_SW_COLLAPSE			BIT(0)
 #define GDSCR_HW_CONTROL			BIT(1)
+#define GDSCR_PWR_ON				BIT(31)
 #define VAPSS_GDSR_PWR_ON_STATUS		BIT(31)
 #define ALT_ARES_BYPASS				BIT(0)
 #define TBF_CORE_FORCE_CLK_HALT			BIT(1)
@@ -43,21 +84,46 @@
 #define TURING2SNOC_HALTACK			BIT(0)
 #define TURING_PWR_ON				BIT(0)
 
+/* TCSR LPASS halt block, relative to TCSR_LPASS_BASE */
+#define TCSR_LPASS_HALTREQ			0x4
+#define TCSR_LPASS_HALTACK			0x8
+#define TCSR_LPASS_SSR_Q6_ALT_ARES_EN		0x18
+/* Bit 0 halts the Q6 bus master, bits 10:1 the other LPASS bus masters */
+#define LPASS_HALT_Q6				BIT(0)
+#define LPASS_HALT_ALL				GENMASK_32(10, 0)
+
+/* LPICX NoC Q-channel, relative to TCSR_LPICX_BASE */
+#define TCSR_LPICX_QREQN			0x0
+#define TCSR_LPICX_QACCEPTN			0x4
+#define QREQN_RUN				0x3
+#define QACCEPTN_RUN				(BIT(0) | BIT(2))
+#define QACCEPTN_DENY				(BIT(1) | BIT(3))
+
+/* RPMH_PDC_AUDIO_SYNC_RESET, at RPMH_PDC_AUDIO_BASE */
+#define AUDIO_SYNC_RESET			BIT(0)
+
 /* RPMH_PDC_COMPUTE_SYNC_RESET, at RPMH_PDC_COMPUTE_BASE */
 #define COMPUTE_SYNC_RESET			BIT(0)
 
-/* AOSS_CC_COMPUTESS_RESTART, relative to AOSS_CC_RESTART_BASE */
+/* AOSS subsystem restarts, relative to AOSS_CC_RESTART_BASE */
+#define AOSS_CC_LPASS_RESTART			0x10
 #define AOSS_CC_COMPUTESS_RESTART		0x14
 #define SS_RESTART				BIT(0)
+
+/* LPASS_SYNC_RESET_CTRL, at LPASS_HOST_LINK_BASE */
+#define LPASS_SYNC_RSP_CHL_WSIDE		BIT(0)
+#define LPASS_SYNC_REQ_CHL_RSIDE		BIT(1)
 
 /* Q6 core RCG: hardware clock control, source 2 (the Q6 PLL), no divider */
 #define Q6RCG_CFG_VALUE				0x100201
 
 /*
- * NSP Q6 Taycan EHA-T PLL at its SVS_L1 rate, 1190.4 MHz. No Turing specific
- * configuration is documented: these are the words the SM8975 camera, GPU
- * and video clock controllers program into their Taycan EHA-T PLLs.
+ * Q6 Taycan EHA-T PLLs at their SVS_L1 rates, 1209.6 MHz for the ADSP and
+ * 1190.4 MHz for the NSP. No Q6 specific configuration is documented: these
+ * are the words the SM8975 camera, GPU and video clock controllers program
+ * into their Taycan EHA-T PLLs.
  */
+#define LPASS_Q6_PLL_L_VAL			0x3f
 #define TURING_Q6_PLL_L_VAL			0x3e
 #define Q6_PLL_CAL_L_VAL			0x48
 #define Q6_PLL_CONFIG_CTL			0xa5c400e7
