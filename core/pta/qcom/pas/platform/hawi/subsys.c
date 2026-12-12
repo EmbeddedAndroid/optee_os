@@ -9,12 +9,33 @@
 #include <util.h>
 
 #include "cdsp.h"
+#include "lpass.h"
 #include "pas_subsys.h"
 
-/* The CDSP start hands the DSP its device tree image, loaded before it */
+/* Each DSP start hands the DSP its device tree image, loaded before it */
+static const uint32_t adsp_deps[] = { DTB_ID_QDSP6, 0 };
 static const uint32_t cdsp_deps[] = { DTB_ID_TURING, 0 };
 
 static struct qcom_pas_subsys subsystems[] = {
+	{
+		.data = {
+			.pas_id = DTB_ID_QDSP6,
+		},
+		.ops = &adsp_dtb_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_QDSP6,
+			.depends_on = adsp_deps,
+			.base.pa = LPASS_BASE,
+			.size = LPASS_SIZE,
+			.clk_group = QCOM_CLKS_LPASS,
+			.map_type = MEM_AREA_IO_SEC,
+		},
+		.ops = &adsp_ops,
+		.reset_seq = QCOM_PAS_RESET_CLK_ENABLE,
+	},
 	{
 		.data = {
 			.pas_id = DTB_ID_TURING,
