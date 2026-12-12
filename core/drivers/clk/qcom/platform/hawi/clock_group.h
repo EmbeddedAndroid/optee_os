@@ -49,6 +49,10 @@
 #define AOSS_CC_COMPUTESS_RESTART		0x14
 #define SS_RESTART				BIT(0)
 
+/* SPEL, relative to SPEL_CONFIG_BASE */
+#define SPEL_SYS_NSP_PWR_FSM_STATUS		0x448
+#define SPEL_NSP_FSM_STATUS_MASK		GENMASK_32(2, 0)
+
 /* Q6 core RCG: hardware clock control, source 2 (the Q6 PLL), no divider */
 #define Q6RCG_CFG_VALUE				0x100201
 
