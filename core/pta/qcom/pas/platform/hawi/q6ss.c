@@ -27,19 +27,21 @@
 /* Settling time for the staggering logic of a previous power up */
 #define BOOT_STAGGER_SETTLE_US		20
 
-/* ChipInfo family of the SM8975, as the DSP device tree images select on it */
-#define CHIP_FAMILY_HAWI		170
-
 TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 {
 	struct qcom_socinfo info = { };
 	TEE_Result res = TEE_SUCCESS;
 	uint32_t chip_ver = 0;
 	uint32_t plat_ver = 0;
+	uint32_t family = 0;
 
 	res = qcom_socinfo_read(&info);
 	if (res)
 		return res;
+
+	family = qcom_chip_family(info.id);
+	if (!family)
+		return TEE_ERROR_NOT_SUPPORTED;
 
 	chip_ver = SHIFT_U32((info.version >> 16) & 0xff, 8) |
 		   (info.version & 0xff);
@@ -49,7 +51,7 @@ TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(0), (uint32_t)dtb);
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(1), (uint64_t)dtb >> 32);
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(2),
-		   SHIFT_U32(CHIP_FAMILY_HAWI, 16) | (info.id & 0xffff));
+		   SHIFT_U32(family, 16) | (info.id & 0xffff));
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(3), chip_ver);
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(4),
 		   SHIFT_U32(info.platform & 0xff, 24) |
@@ -57,10 +59,10 @@ TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(5), dtb_size);
 	dsb();
 
-	DMSG("DSP DTB %#"PRIxPA" size %zu chip %"PRIu32" v%#"PRIx32
-	     " platform %"PRIu32".%"PRIu32" v%#"PRIx32, dtb, dtb_size,
-	     info.id, chip_ver, info.platform, info.platform_subtype,
-	     plat_ver);
+	DMSG("DSP DTB %#"PRIxPA" size %zu chip %"PRIu32" family %"PRIu32
+	     " v%#"PRIx32" platform %"PRIu32".%"PRIu32" v%#"PRIx32, dtb,
+	     dtb_size, info.id, family, chip_ver,
+	     info.platform, info.platform_subtype, plat_ver);
 
 	return TEE_SUCCESS;
 }

@@ -135,6 +135,25 @@ static const void *smem_find(vaddr_t smem, uint16_t item, size_t *size)
 	return NULL;
 }
 
+uint32_t qcom_chip_family(uint32_t id)
+{
+	switch (id) {
+	case CHIP_ID_SM8975:
+	case CHIP_ID_SM8975P:
+	case CHIP_ID_SM8975L:
+	case CHIP_ID_SM8975H:
+		return CHIP_FAMILY_HAWI;
+	case CHIP_ID_SM8950:
+	case CHIP_ID_SM8950P:
+	case CHIP_ID_CQ8928S:
+	case CHIP_ID_CQ8950S:
+		return CHIP_FAMILY_MAILI;
+	default:
+		EMSG("Unknown chip ID %"PRIu32, id);
+		return 0;
+	}
+}
+
 TEE_Result qcom_socinfo_read(struct qcom_socinfo *info)
 {
 	static struct qcom_socinfo cache;
