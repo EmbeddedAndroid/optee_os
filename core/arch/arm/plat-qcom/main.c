@@ -102,6 +102,9 @@ TEE_Result plat_get_protmem_config(enum mobj_use_case use_case,
 	case MOBJ_USE_CASE_SEC_COMPUTE:
 		*min_mem_sz = CFG_QCOM_PROTMEM_COMPUTE_SIZE;
 		break;
+	case MOBJ_USE_CASE_SEC_AUDIO:
+		*min_mem_sz = CFG_QCOM_PROTMEM_AUDIO_SIZE;
+		break;
 	default:
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
