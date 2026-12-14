@@ -489,10 +489,30 @@ static TEE_Result cdsp_fw_start(struct qcom_pas_data *data)
 	return res;
 }
 
-/* The device tree image is data only: the CDSP start hands it over */
+/*
+ * The device tree image is data only: the CDSP start hands it over. Linux
+ * starts it before every CDSP start, so the chip choice made here is in
+ * place for the Turing clock group setup of that start.
+ */
 static TEE_Result cdsp_dtb_start(struct qcom_pas_data *data __unused)
 {
-	return TEE_SUCCESS;
+	struct qcom_socinfo info = { };
+	TEE_Result res = TEE_SUCCESS;
+
+	res = qcom_socinfo_read(&info);
+	if (res)
+		return res;
+
+	switch (qcom_chip_family(info.id)) {
+	case CHIP_FAMILY_HAWI:
+		qcom_clock_pas_set_nsp_halt_loopback(true);
+		return TEE_SUCCESS;
+	case CHIP_FAMILY_MAILI:
+		qcom_clock_pas_set_nsp_halt_loopback(false);
+		return TEE_SUCCESS;
+	default:
+		return TEE_ERROR_NOT_SUPPORTED;
+	}
 }
 
 static TEE_Result cdsp_dtb_shutdown(struct qcom_pas_data *data __unused)
