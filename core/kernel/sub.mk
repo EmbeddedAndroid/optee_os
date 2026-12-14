@@ -49,6 +49,7 @@ endif
 
 srcs-$(CFG_EMBEDDED_TS) += embedded_ts.c
 srcs-y += pseudo_ta.c
+srcs-$(CFG_PROT_STREAMS) += prot_streams.c
 
 srcs-$(CFG_TRANSFER_LIST) += transfer_list.c
 

@@ -1447,3 +1447,15 @@ CFG_DEVICE_PERMISSIONS_MOCK ?= n
 $(eval $(call cfg-depends-all,CFG_DEVICE_PERMISSIONS_MOCK,CFG_DEVICE_PERMISSIONS_PTA CFG_INSECURE))
 CFG_DEVICE_PERMISSIONS_SELFTEST ?= n
 $(eval $(call cfg-depends-all,CFG_DEVICE_PERMISSIONS_SELFTEST,CFG_DEVICE_PERMISSIONS_MOCK))
+
+# CFG_PROT_STREAMS, the protected streams logical partition: reports the
+# IOMMU streams the secure world owns to the normal world over FF-A, at
+# most CFG_PROT_STREAMS_MAX of them. Drivers that own streams add them.
+CFG_PROT_STREAMS ?= n
+CFG_PROT_STREAMS_MAX ?= 32
+$(eval $(call cfg-depends-all,CFG_PROT_STREAMS,CFG_CORE_SEL1_SPMC))
+# The list is final at boot_final, but with CFG_NS_VIRTUALIZATION the
+# drivers that add to it are initialized per guest, after that.
+ifeq ($(CFG_PROT_STREAMS)-$(CFG_NS_VIRTUALIZATION),y-y)
+$(error CFG_PROT_STREAMS=y and CFG_NS_VIRTUALIZATION=y are mutually exclusive)
+endif
