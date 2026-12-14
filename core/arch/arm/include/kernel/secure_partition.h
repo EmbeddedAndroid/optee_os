@@ -75,9 +75,11 @@ static inline struct sp_ctx *to_sp_ctx(struct ts_ctx *ctx)
 
 struct sp_session *sp_get_session(uint32_t session_id);
 TEE_Result sp_enter(struct thread_smc_1_2_regs *args, struct sp_session *sp);
+/* Entries before index @first are counted, not written */
 TEE_Result sp_partition_info_get(uint32_t ffa_vers, void *buf, size_t buf_size,
 				 const uint32_t uuid_words[4],
-				 size_t *elem_count, bool count_only);
+				 size_t *elem_count, bool count_only,
+				 size_t first);
 bool sp_has_ffa_uuid(struct sp_session *sp, const uint32_t uuid_words[4]);
 bool sp_has_exclusive_access(struct sp_mem_map_region *mem,
 			     struct user_mode_ctx *uctx);

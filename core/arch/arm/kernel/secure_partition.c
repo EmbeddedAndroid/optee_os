@@ -132,7 +132,8 @@ struct sp_session *sp_get_session(uint32_t session_id)
 
 TEE_Result sp_partition_info_get(uint32_t ffa_vers, void *buf, size_t buf_size,
 				 const uint32_t ffa_uuid_words[4],
-				 size_t *elem_count, bool count_only)
+				 size_t *elem_count, bool count_only,
+				 size_t first)
 {
 	TEE_Result res = TEE_SUCCESS;
 	struct sp_session *s = NULL;
@@ -156,12 +157,12 @@ TEE_Result sp_partition_info_get(uint32_t ffa_vers, void *buf, size_t buf_size,
 		if (st == sp_dead)
 			continue;
 
-		if (!count_only && !res) {
+		if (!count_only && !res && *elem_count >= first) {
 			uint32_t uuid_words[4] = { 0 };
 
 			tee_uuid_to_octets((uint8_t *)uuid_words, &s->ffa_uuid);
 			res = spmc_fill_partition_entry(ffa_vers, buf, buf_size,
-							*elem_count,
+							*elem_count - first,
 							s->endpoint_id, 1,
 							s->props, uuid_words);
 		}

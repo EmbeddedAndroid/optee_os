@@ -276,6 +276,7 @@ static void handle_features(struct thread_smc_1_2_regs *args)
 		ret_w2 = 0; /* 4kB Minimum buffer size and alignment boundary */
 		break;
 #ifdef ARM64
+	case FFA_PARTITION_INFO_GET_REGS:
 	case FFA_MSG_SEND_DIRECT_REQ2:
 	case FFA_MSG_SEND_DIRECT_RESP2:
 		if (my_rxtx.ffa_vers >= FFA_VERSION_1_2) {
@@ -604,10 +605,11 @@ TEE_Result spmc_fill_partition_entry(uint32_t ffa_vers, void *buf, size_t blen,
 	return TEE_SUCCESS;
 }
 
+/* Entries before index @first are counted, not written */
 static TEE_Result lsp_partition_info_get(uint32_t ffa_vers, void *buf,
 					 size_t buf_size, size_t *elem_count,
 					 const uint32_t uuid_words[4],
-					 bool count_only)
+					 bool count_only, size_t first)
 {
 	struct spmc_lsp_desc *desc = NULL;
 	TEE_Result res = TEE_SUCCESS;
@@ -626,9 +628,9 @@ static TEE_Result lsp_partition_info_get(uint32_t ffa_vers, void *buf,
 					 sizeof(desc->uuid_words)))
 			continue;
 
-		if (!count_only && !res)
+		if (!count_only && !res && c >= first)
 			res = spmc_fill_partition_entry(ffa_vers, buf, buf_size,
-							c, desc->sp_id,
+							c - first, desc->sp_id,
 							CFG_TEE_CORE_NB_CORE,
 							desc->properties,
 							desc->uuid_words);
@@ -665,7 +667,7 @@ void spmc_handle_partition_info_get(struct thread_smc_1_2_regs *args,
 		uuid = NULL;
 
 	if (lsp_partition_info_get(rxtx->ffa_vers, rxtx->tx, rxtx->size,
-				   &count, uuid, count_only)) {
+				   &count, uuid, count_only, 0)) {
 		ret_fid = FFA_ERROR;
 		rc = FFA_INVALID_PARAMETERS;
 		goto out;
@@ -673,7 +675,7 @@ void spmc_handle_partition_info_get(struct thread_smc_1_2_regs *args,
 	if (IS_ENABLED(CFG_SECURE_PARTITION)) {
 		res = sp_partition_info_get(rxtx->ffa_vers, rxtx->tx,
 					    rxtx->size, uuid, &count,
-					    count_only);
+					    count_only, 0);
 		if (res != TEE_SUCCESS) {
 			ret_fid = FFA_ERROR;
 			rc = FFA_INVALID_PARAMETERS;
@@ -695,6 +697,95 @@ out:
 		cpu_spin_unlock(&rxtx->spinlock);
 	}
 }
+
+#ifdef ARM64
+/* Descriptors in x3 to x17, three registers each */
+#define FFA_PART_INFO_REGS_MAX		5
+
+/*
+ * FFA_PARTITION_INFO_GET_REGS returns the descriptors of
+ * FFA_PARTITION_INFO_GET in registers, at most FFA_PART_INFO_REGS_MAX
+ * from the start index in w3. Every answer carries UUID info tag 0, so a
+ * caller's non-zero tag is not one this SPMC issued: FFA_RETRY, as the
+ * TF-A SPMD answers, and the caller starts again with tag 0. One pass
+ * fills the window and counts the rest, without allocation: with
+ * CFG_NS_VIRTUALIZATION there is no guest heap to allocate from here.
+ */
+static void
+spmc_handle_partition_info_get_regs(struct thread_smc_1_2_regs *args,
+				    struct ffa_rxtx *rxtx)
+{
+	uint32_t uuid_words[4] = {
+		low32_from_64(args->a1), high32_from_64(args->a1),
+		low32_from_64(args->a2), high32_from_64(args->a2),
+	};
+	size_t desc_size = sizeof(struct ffa_partition_info_x) +
+			   FFA_UUID_SIZE;
+	uint64_t buf[FFA_PART_INFO_REGS_MAX * 3] = { };
+	struct ffa_partition_info_x *fpi = NULL;
+	uint16_t start = args->a3 & GENMASK_64(15, 0);
+	uint64_t *out = &args->a3;
+	uint32_t *uuid = uuid_words;
+	uint64_t uuid_regs[2] = { };
+	int rc = FFA_INVALID_PARAMETERS;
+	TEE_Result res = TEE_SUCCESS;
+	size_t count = 0;
+	size_t n = 0;
+	size_t i = 0;
+
+	static_assert(sizeof(struct ffa_partition_info_x) + FFA_UUID_SIZE ==
+		      3 * sizeof(uint64_t));
+
+	if (rxtx->ffa_vers < FFA_VERSION_1_2) {
+		rc = FFA_NOT_SUPPORTED;
+		goto err;
+	}
+	if (args->a3 & ~GENMASK_64(31, 0))
+		goto err;
+	if (args->a3 & GENMASK_64(31, 16)) {
+		rc = FFA_RETRY;
+		goto err;
+	}
+	if (is_nil_uuid(uuid[0], uuid[1], uuid[2], uuid[3]))
+		uuid = NULL;
+
+	/* A full window stops the filling, not the counting */
+	res = lsp_partition_info_get(rxtx->ffa_vers, buf, sizeof(buf), &count,
+				     uuid, false, start);
+	if (res && res != TEE_ERROR_OUT_OF_MEMORY)
+		goto err;
+	if (IS_ENABLED(CFG_SECURE_PARTITION)) {
+		res = sp_partition_info_get(rxtx->ffa_vers, buf, sizeof(buf),
+					    uuid, &count, false, start);
+		if (res && res != TEE_ERROR_OUT_OF_MEMORY)
+			goto err;
+	}
+	if (start >= count)
+		goto err;
+	n = MIN(count - start, (size_t)FFA_PART_INFO_REGS_MAX);
+
+	for (i = 0; i < FFA_PART_INFO_REGS_MAX * 3; i++)
+		out[i] = 0;
+	for (i = 0; i < n; i++) {
+		fpi = (void *)((uint8_t *)buf + i * desc_size);
+		memcpy(uuid_regs, fpi->uuid, sizeof(uuid_regs));
+		out[i * 3] = fpi->id |
+			     SHIFT_U64(fpi->execution_context, 16) |
+			     SHIFT_U64(fpi->partition_properties, 32);
+		out[i * 3 + 1] = uuid_regs[0];
+		out[i * 3 + 2] = uuid_regs[1];
+	}
+
+	args->a0 = FFA_SUCCESS_64;
+	args->a1 = FFA_PARAM_MBZ;
+	args->a2 = (count - 1) | SHIFT_U64(start + n - 1, 16) |
+		   SHIFT_U64(desc_size, 48);
+	return;
+err:
+	spmc_set_args(args, FFA_ERROR, FFA_PARAM_MBZ, rc, FFA_PARAM_MBZ,
+		      FFA_PARAM_MBZ, FFA_PARAM_MBZ);
+}
+#endif
 
 static void spmc_handle_run(struct thread_smc_1_2_regs *args)
 {
@@ -2261,6 +2352,11 @@ void thread_spmc_msg_recv(struct thread_smc_1_2_regs *args)
 	case FFA_PARTITION_INFO_GET:
 		spmc_handle_partition_info_get(args, &my_rxtx);
 		break;
+#ifdef ARM64
+	case FFA_PARTITION_INFO_GET_REGS:
+		spmc_handle_partition_info_get_regs(args, &my_rxtx);
+		break;
+#endif
 	case FFA_RUN:
 		spmc_handle_run(args);
 		break;
