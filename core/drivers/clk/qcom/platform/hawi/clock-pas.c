@@ -70,6 +70,7 @@ register_phys_mem(MEM_AREA_IO_SEC, LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
 
 static bool setup_done[QCOM_CLKS_MAX];
 static unsigned int lpi_tcm_banks = LPASS_LPI_TCM_BLOCKS;
+static bool nsp_halt_loopback = true;
 
 static vaddr_t map(paddr_t pa, size_t size)
 {
@@ -181,13 +182,14 @@ static TEE_Result turing_setup(void)
 	 */
 	io_setbits32(turing + TURING_NSPAUX_GDSCR, GDSCR_HW_CONTROL);
 	/*
-	 * A restart must only halt the NSP requests, not run the GDS hardware
-	 * control sequence, or the NSP bus misbehaves after it.
+	 * On the SM8975 a restart must only halt the NSP requests, not run the
+	 * GDS hardware control sequence, or the NSP bus misbehaves after it.
 	 */
-	io_setbits32(turing + TURING_IPS_HALTREQ_TO_ACK_FALLBACK_EN,
-		     NSP_HALTREQ_TO_ACK_FALLBACK_EN |
-		     CENG_HALTREQ_TO_ACK_LOOPBACK_EN |
-		     NSP_NOC_HALTREQ_TO_ACK_LOOPBACK_EN);
+	if (nsp_halt_loopback)
+		io_setbits32(turing + TURING_IPS_HALTREQ_TO_ACK_FALLBACK_EN,
+			     NSP_HALTREQ_TO_ACK_FALLBACK_EN |
+			     CENG_HALTREQ_TO_ACK_LOOPBACK_EN |
+			     NSP_NOC_HALTREQ_TO_ACK_LOOPBACK_EN);
 
 	res = qcom_clock_enable_cbc(turing + TURING_Q6SS_AHBS_AON_CBCR);
 	if (res)
@@ -293,6 +295,11 @@ static TEE_Result turing_start(void)
 void qcom_clock_pas_set_lpi_tcm_banks(unsigned int banks)
 {
 	lpi_tcm_banks = MIN(banks, (unsigned int)LPASS_LPI_TCM_BLOCKS);
+}
+
+void qcom_clock_pas_set_nsp_halt_loopback(bool enable)
+{
+	nsp_halt_loopback = enable;
 }
 
 TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group)

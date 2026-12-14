@@ -150,6 +150,8 @@ TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group);
 TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group);
 /* Number of LPI TCM banks the LPASS clock group turns on */
 void qcom_clock_pas_set_lpi_tcm_banks(unsigned int banks);
+/* Whether the Turing NSP halt requests are acknowledged by loopback */
+void qcom_clock_pas_set_nsp_halt_loopback(bool enable);
 #else
 static inline TEE_Result qcom_clock_enable_pas(enum qcom_clk_group group
 					       __unused)
@@ -171,6 +173,10 @@ static inline TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group
 
 static inline void qcom_clock_pas_set_lpi_tcm_banks(unsigned int banks
 						    __unused)
+{
+}
+
+static inline void qcom_clock_pas_set_nsp_halt_loopback(bool enable __unused)
 {
 }
 #endif
