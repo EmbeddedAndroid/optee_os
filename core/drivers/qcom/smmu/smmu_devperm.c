@@ -13,6 +13,7 @@
 #include <kernel/device_permissions.h>
 #include <kernel/dt.h>
 #include <kernel/mutex.h>
+#include <kernel/prot_streams.h>
 #include <libfdt.h>
 #include <mm/core_memprot.h>
 #include <mm/core_mmu.h>
@@ -333,6 +334,34 @@ static void read_holes(const void *fdt)
 }
 
 /*
+ * Report every stream match claimed at boot, as programmed, so that the
+ * hypervisor finds exactly the groups OP-TEE parked. A stream that cannot
+ * be reported stays claimed: the hypervisor then finds a secure group it
+ * was not told about and refuses the SMMU.
+ */
+static void report_streams(paddr_t pa, struct qcom_smmu_stream_desc *desc,
+			   size_t nr_dev, size_t nr)
+{
+	TEE_Result res = TEE_SUCCESS;
+	unsigned int n = 0;
+	size_t i = 0;
+
+	if (!IS_ENABLED(CFG_PROT_STREAMS))
+		return;
+	for (i = 0; i < nr; i++) {
+		for (n = 0; n < desc[i].nr_smr; n++) {
+			res = prot_stream_add(pa, desc[i].smr[n] & 0xffff,
+					      desc[i].smr[n] >> 16,
+					      i < nr_dev ? PROT_STREAM_DEVICE :
+							   PROT_STREAM_FIRMWARE);
+			if (res)
+				EMSG("qcom-smmu: %#"PRIxPA": SMR %#"PRIx32" not reported: %#"PRIx32,
+				     pa, desc[i].smr[n], res);
+		}
+	}
+}
+
+/*
  * The device streams of one SMMU, and directly above them the firmware
  * streams other drivers own there
  */
@@ -369,6 +398,9 @@ static TEE_Result claim_smmu(void *fdt, int smmu_node, vaddr_t base,
 	if (publish && qcom_smmu_publish(smmu))
 		EMSG("qcom-smmu: %#"PRIxPA": slice not published",
 		     fdt_reg_base_address(fdt, smmu_node));
+	if (publish)
+		report_streams(fdt_reg_base_address(fdt, smmu_node), desc, n,
+			       n + nr_fw);
 	if (nr_fw)
 		qcom_smmu_plat_fw_claimed(fdt_reg_base_address(fdt, smmu_node),
 					  smmu, n);
