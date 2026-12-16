@@ -149,8 +149,14 @@ TEE_Result qcom_socinfo_read(struct qcom_socinfo *info)
 		return TEE_SUCCESS;
 	}
 
-	/* SMEM is in the non-secure DDR, which OP-TEE does not map up front */
-	smem = core_mmu_add_mapping(MEM_AREA_RAM_NSEC, SMEM_BASE, SMEM_SIZE);
+	/*
+	 * SMEM is in the non-secure DDR, which OP-TEE does not map up front.
+	 * Map it as device memory: the mapping is rounded to the table
+	 * granule, and a cacheable one would let the core prefetch from the
+	 * protected neighbours of SMEM and from partitions protected for
+	 * other hosts.
+	 */
+	smem = core_mmu_add_mapping(MEM_AREA_IO_NSEC, SMEM_BASE, SMEM_SIZE);
 	if (!smem)
 		return TEE_ERROR_GENERIC;
 
@@ -168,7 +174,7 @@ TEE_Result qcom_socinfo_read(struct qcom_socinfo *info)
 		*info = cache;
 	}
 
-	if (core_mmu_remove_mapping(MEM_AREA_RAM_NSEC, smem, SMEM_SIZE))
+	if (core_mmu_remove_mapping(MEM_AREA_IO_NSEC, smem, SMEM_SIZE))
 		EMSG("SMEM unmap failed");
 
 	return res;
