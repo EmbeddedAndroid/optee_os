@@ -182,13 +182,14 @@ static TEE_Result turing_setup(void)
 	 */
 	io_setbits32(turing + TURING_NSPAUX_GDSCR, GDSCR_HW_CONTROL);
 	/*
-	 * A restart must only halt the NSP requests, not run the GDS hardware
-	 * control sequence, or the NSP bus misbehaves after it.
+	 * On the SM8975 a restart must only halt the NSP requests, not run the
+	 * GDS hardware control sequence, or the NSP bus misbehaves after it.
 	 */
-	io_setbits32(turing + TURING_IPS_HALTREQ_TO_ACK_FALLBACK_EN,
-		     NSP_HALTREQ_TO_ACK_FALLBACK_EN |
-		     CENG_HALTREQ_TO_ACK_LOOPBACK_EN |
-		     NSP_NOC_HALTREQ_TO_ACK_LOOPBACK_EN);
+	if (chipinfo_get_chip_family() == CHIPINFO_FAMILY_HAWI)
+		io_setbits32(turing + TURING_IPS_HALTREQ_TO_ACK_FALLBACK_EN,
+			     NSP_HALTREQ_TO_ACK_FALLBACK_EN |
+			     CENG_HALTREQ_TO_ACK_LOOPBACK_EN |
+			     NSP_NOC_HALTREQ_TO_ACK_LOOPBACK_EN);
 
 	res = qcom_clock_enable_cbc(turing + TURING_Q6SS_AHBS_AON_CBCR);
 	if (res)
