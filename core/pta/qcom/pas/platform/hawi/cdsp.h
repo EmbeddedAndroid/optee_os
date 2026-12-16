@@ -10,5 +10,6 @@
 
 extern const struct qcom_pas_ops cdsp_ops;
 extern const struct qcom_pas_ops cdsp_dtb_ops;
+extern const struct qcom_pas_ops maili_cdsp_ops;
 
 #endif /* _CDSP_H_ */
