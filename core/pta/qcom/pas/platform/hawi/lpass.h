@@ -10,5 +10,6 @@
 
 extern const struct qcom_pas_ops adsp_ops;
 extern const struct qcom_pas_ops adsp_dtb_ops;
+extern const struct qcom_pas_ops maili_adsp_ops;
 
 #endif /* _LPASS_H_ */
