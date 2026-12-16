@@ -27,6 +27,7 @@
 
 TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 {
+	enum chipinfo_family family = chipinfo_get_chip_family();
 	enum chipinfo_id id = chipinfo_get_chip_id();
 	uint32_t ver = chipinfo_get_chip_version();
 	struct platforminfo plat = { };
@@ -50,7 +51,7 @@ TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(0), (uint32_t)dtb);
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(1), (uint64_t)dtb >> 32);
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(2),
-		   SHIFT_U32(CHIPINFO_FAMILY_HAWI, 16) | (id & 0xffff));
+		   SHIFT_U32(family, 16) | (id & 0xffff));
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(3), chip_ver);
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(4),
 		   SHIFT_U32(plat.type & 0xff, 24) |
@@ -58,9 +59,10 @@ TEE_Result q6ss_set_dtb_params(vaddr_t q6ss, paddr_t dtb, size_t dtb_size)
 	io_write32(q6ss + QDSP6SS_BOOT_PARAMS(5), dtb_size);
 	dsb();
 
-	DMSG("DSP DTB %#"PRIxPA" size %zu chip %"PRIu32" v%#"PRIx32
-	     " platform %"PRIu32".%"PRIu32" v%#"PRIx32, dtb, dtb_size,
-	     (uint32_t)id, chip_ver, plat.type, plat.subtype, plat_ver);
+	DMSG("DSP DTB %#"PRIxPA" size %zu chip %"PRIu32" family %"PRIu32
+	     " v%#"PRIx32" platform %"PRIu32".%"PRIu32" v%#"PRIx32, dtb,
+	     dtb_size, (uint32_t)id, (uint32_t)family, chip_ver, plat.type,
+	     plat.subtype, plat_ver);
 
 	return TEE_SUCCESS;
 }
