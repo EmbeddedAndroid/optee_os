@@ -26,6 +26,14 @@
 #define AOSS_CC_RESTART_BASE		UL(0x0c2f7000)
 #define AOSS_CC_RESTART_SIZE		UL(0x00001000)
 
+/* Compute PDC sequencer, holding its power control override */
+#define RPMH_PDC_COMPUTE_SEQ_BASE	UL(0x0b2c4000)
+#define RPMH_PDC_COMPUTE_SEQ_SIZE	UL(0x00001000)
+
+/* SPEL_CONFIG, holding the SPEL NSP power FSM status */
+#define SPEL_CONFIG_BASE		UL(0x0ef3b000)
+#define SPEL_CONFIG_SIZE		UL(0x00001000)
+
 /* Turing (CDSP) subsystem window, up to the QDSP6SS clock controller */
 #define TURING_BASE			UL(0x24000000)
 #define TURING_SIZE			UL(0x02400000)
