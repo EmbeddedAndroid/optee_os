@@ -40,7 +40,7 @@
 #define LPASS_QDSP6SS_CORE_CFG_RCGR		0x24
 #define LPASS_QDSP6SS_CORE_CBCR			0x40
 
-/* LPI TCM: 3 MiB in twelve 256 KiB banks */
+/* LPI TCM: up to twelve 256 KiB banks (SM8975); the SM8950 has eight */
 #define LPASS_LPI_TCM_BLOCKS			12
 #define LPI_TCM_FORCE_MEM_CORE_ON		BIT(14)
 #define Q6_REF_CLK_SEL_RO_PLL			BIT(0)

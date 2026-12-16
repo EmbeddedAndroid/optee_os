@@ -5,6 +5,7 @@
 
 #include <drivers/clk.h>
 #include <drivers/clk_qcom.h>
+#include <drivers/qcom/chipinfo.h>
 #include <drivers/qcom/clk/clk_pas.h>
 #include <io.h>
 #include <kernel/delay.h>
@@ -13,6 +14,7 @@
 #include <platform_config.h>
 #include <stdint.h>
 #include <trace.h>
+#include <util.h>
 
 #include "clock_group.h"
 
@@ -67,6 +69,15 @@ register_phys_mem(MEM_AREA_IO_SEC, LPASS_HOST_LINK_BASE, LPASS_HOST_LINK_SIZE);
 #define LPASS_RESTART_SETTLE_US		100
 
 static bool setup_done[QCOM_CLKS_MAX];
+
+/* The SM8950 LPASS has eight of the twelve LPI TCM banks of the SM8975 */
+static unsigned int lpi_tcm_banks(void)
+{
+	if (chipinfo_get_chip_family() == CHIPINFO_FAMILY_MAILI)
+		return 8;
+
+	return LPASS_LPI_TCM_BLOCKS;
+}
 
 /*
  * The LPASS path to DDR the Q6 fetches its image over: the LPASS QTB power
@@ -143,7 +154,7 @@ static TEE_Result lpass_setup(void)
 	if (res)
 		return res;
 
-	for (n = 0; n < LPASS_LPI_TCM_BLOCKS; n++)
+	for (n = 0; n < lpi_tcm_banks(); n++)
 		io_setbits32(lpass + LPASS_LPI_TCM_BLOCK_CBCR(n),
 			     LPI_TCM_FORCE_MEM_CORE_ON |
 			     CBCR_BRANCH_ENABLE_BIT);
