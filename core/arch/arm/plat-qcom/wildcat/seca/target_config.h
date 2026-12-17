@@ -21,6 +21,11 @@
  */
 #define GICR_COUNT			18
 
+/* LUT keys of the ICE in the UFS controller the board boots from */
+#define ICE_LUT_KEYS			UL(0x01d4c000)
+#define ICE_LUT_KEYS_SIZE		UL(0x00003000)
+#define ICE_MAX_KEY_IDX			64
+
 #include "cdsp_mem_res.h"
 #include "hpass_mem_res.h"
 
