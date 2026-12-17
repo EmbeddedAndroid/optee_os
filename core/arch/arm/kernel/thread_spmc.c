@@ -2498,6 +2498,12 @@ out_put_mobj:
 	return res;
 }
 
+uint16_t thread_spmc_get_ns_caller(void)
+{
+	/* The swapped source/destination of the request: the caller is the low half */
+	return thread_get_tsd()->rpc_target_info & UINT16_MAX;
+}
+
 /*
  * Helper routine for the assembly function thread_std_smc_entry()
  *

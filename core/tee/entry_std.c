@@ -361,6 +361,16 @@ static TEE_Result get_open_session_meta(size_t num_params,
 	return TEE_SUCCESS;
 }
 
+bool __weak plat_ns_may_use_ta(const TEE_UUID *uuid __unused)
+{
+	return true;
+}
+
+static bool ns_may_use_session(struct tee_ta_session *s)
+{
+	return plat_ns_may_use_ta(&s->ts_sess.ctx->uuid);
+}
+
 static void entry_open_session(struct optee_msg_arg *arg, uint32_t num_params)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
@@ -376,6 +386,11 @@ static void entry_open_session(struct optee_msg_arg *arg, uint32_t num_params)
 				    &clnt_id);
 	if (res != TEE_SUCCESS)
 		goto out;
+
+	if (!plat_ns_may_use_ta(&uuid)) {
+		res = TEE_ERROR_ACCESS_DENIED;
+		goto out;
+	}
 
 	res = copy_in_params(arg->params + num_meta, num_params - num_meta,
 			     &param, saved_attr);
@@ -410,6 +425,8 @@ out:
 static void entry_close_session(struct optee_msg_arg *arg, uint32_t num_params)
 {
 	TEE_Result res = TEE_SUCCESS;
+	struct tee_ta_session *s = NULL;
+	bool allowed = false;
 
 	if (num_params) {
 		res = TEE_ERROR_BAD_PARAMETERS;
@@ -418,6 +435,18 @@ static void entry_close_session(struct optee_msg_arg *arg, uint32_t num_params)
 
 	plat_prng_add_jitter_entropy(CRYPTO_RNG_SRC_JITTER_SESSION,
 				     &session_pnum);
+
+	s = tee_ta_get_session(arg->session, false, &tee_open_sessions);
+	if (!s) {
+		res = TEE_ERROR_BAD_PARAMETERS;
+		goto out;
+	}
+	allowed = ns_may_use_session(s);
+	tee_ta_put_session(s);
+	if (!allowed) {
+		res = TEE_ERROR_ACCESS_DENIED;
+		goto out;
+	}
 
 	res = tee_ta_close_session(arg->session, &tee_open_sessions,
 				   NSAPP_IDENTITY);
@@ -441,6 +470,11 @@ static void entry_invoke_command(struct optee_msg_arg *arg, uint32_t num_params)
 	s = tee_ta_get_session(arg->session, true, &tee_open_sessions);
 	if (!s) {
 		res = TEE_ERROR_BAD_PARAMETERS;
+		goto out;
+	}
+	if (!ns_may_use_session(s)) {
+		tee_ta_put_session(s);
+		res = TEE_ERROR_ACCESS_DENIED;
 		goto out;
 	}
 
@@ -472,6 +506,11 @@ static void entry_cancel(struct optee_msg_arg *arg, uint32_t num_params)
 	s = tee_ta_get_session(arg->session, false, &tee_open_sessions);
 	if (!s) {
 		res = TEE_ERROR_BAD_PARAMETERS;
+		goto out;
+	}
+	if (!ns_may_use_session(s)) {
+		tee_ta_put_session(s);
+		res = TEE_ERROR_ACCESS_DENIED;
 		goto out;
 	}
 

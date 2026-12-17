@@ -88,6 +88,11 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 void thread_spmc_relinquish(uint64_t memory_region_handle);
 #endif
 
+#ifdef CFG_CORE_FFA
+/* FF-A endpoint ID of the normal world caller of the current yielding call */
+uint16_t thread_spmc_get_ns_caller(void);
+#endif
+
 #if defined(CFG_CORE_DYN_PROTMEM) && defined(CFG_CORE_FFA)
 TEE_Result thread_spmc_get_protmem_config(enum mobj_use_case use_case,
 					  void *buf, size_t *buf_sz,

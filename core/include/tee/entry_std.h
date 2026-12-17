@@ -17,6 +17,13 @@
  *
  * These functions are called in a normal thread context.
  */
+/*
+ * Whether the normal world caller of the current call may open, invoke,
+ * cancel or close a session of the TA or PTA @uuid; a platform can keep
+ * one to the endpoint that owns the devices it drives.
+ */
+bool plat_ns_may_use_ta(const TEE_UUID *uuid);
+
 TEE_Result tee_entry_std(struct optee_msg_arg *arg, uint32_t num_params);
 TEE_Result __tee_entry_std(struct optee_msg_arg *arg, uint32_t num_params);
 
