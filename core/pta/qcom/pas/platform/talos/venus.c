@@ -147,10 +147,6 @@ static TEE_Result venus_fw_set_state(struct qcom_pas_data *data, bool on)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 
-	/* A resume before a load is harmless */
-	if (!data->loaded)
-		return TEE_SUCCESS;
-
 	if (!on)
 		return venus_fw_shutdown(data);
 
