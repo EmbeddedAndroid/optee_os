@@ -946,6 +946,21 @@ static void handle_fw_smmu_info(struct thread_smc_1_2_regs *args)
 	args->a7 = out[3];
 }
 
+TEE_Result __weak optee_ffa_set_device_owner(uint16_t caller __unused,
+					     uint32_t endpoint __unused)
+{
+	return TEE_ERROR_NOT_SUPPORTED;
+}
+
+static void handle_set_device_owner(struct thread_smc_1_2_regs *args)
+{
+	TEE_Result res = optee_ffa_set_device_owner(FFA_SRC(args->a1),
+						    args->a4);
+
+	spmc_set_args(args, get_direct_resp_fid(args->a0),
+		      swap_src_dst(args->a1), 0, res, 0, 0);
+}
+
 static void handle_blocking_call(struct thread_smc_1_2_regs *args)
 {
 	uint32_t direct_resp_fid = get_direct_resp_fid(args->a0);
@@ -988,6 +1003,9 @@ static void handle_blocking_call(struct thread_smc_1_2_regs *args)
 		break;
 	case OPTEE_FFA_FW_SMMU_INFO:
 		handle_fw_smmu_info(args);
+		break;
+	case OPTEE_FFA_SET_DEVICE_OWNER:
+		handle_set_device_owner(args);
 		break;
 #ifdef CFG_CORE_DYN_PROTMEM
 	case OPTEE_FFA_RELEASE_PROTMEM:
@@ -1113,6 +1131,8 @@ optee_spmc_lsp_handle_direct_request(struct thread_smc_1_2_regs *args,
 		handle_framework_direct_request(args);
 	else if (args->a3 == OPTEE_FFA_FW_SMMU_INFO)
 		handle_fw_smmu_info(args);
+	else if (args->a3 == OPTEE_FFA_SET_DEVICE_OWNER)
+		handle_set_device_owner(args);
 	else
 		set_simple_ret_val(args, FFA_INVALID_PARAMETERS);
 }

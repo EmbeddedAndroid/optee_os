@@ -91,6 +91,12 @@ void thread_spmc_relinquish(uint64_t memory_region_handle);
 #ifdef CFG_CORE_FFA
 /* FF-A endpoint ID of the normal world caller of the current yielding call */
 uint16_t thread_spmc_get_ns_caller(void);
+
+/*
+ * OPTEE_FFA_SET_DEVICE_OWNER from @caller naming @endpoint; a platform
+ * that keeps the device services to their owner implements it.
+ */
+TEE_Result optee_ffa_set_device_owner(uint16_t caller, uint32_t endpoint);
 #endif
 
 #if defined(CFG_CORE_DYN_PROTMEM) && defined(CFG_CORE_FFA)

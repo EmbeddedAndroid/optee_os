@@ -176,6 +176,28 @@
 #define OPTEE_FFA_FW_SMMU_INFO_V1	1
 
 /*
+ * Name the normal world endpoint that owns the devices, the only one that
+ * may then open the device services (PAS, camera security, device
+ * permissions). Accepted only from endpoint 0, the hypervisor (or the OS
+ * when there is none), on the SPMC ID as well as on OP-TEE's own
+ * endpoint ID, and only once: naming another owner later is refused.
+ * Until then the owner is the build-time default.
+ *
+ * Call register usage:
+ * w3:    Service ID, OPTEE_FFA_SET_DEVICE_OWNER
+ * w4:    FF-A endpoint ID of the owner (bit 15 clear)
+ * w5-w7: Not used (MBZ)
+ *
+ * Return register usage:
+ * w3:    TEE_SUCCESS, TEE_ERROR_ACCESS_DENIED from another endpoint than 0
+ *        or for another owner than the one already named,
+ *        TEE_ERROR_BAD_PARAMETERS for a secure endpoint ID,
+ *        TEE_ERROR_NOT_SUPPORTED without the device owner rule
+ * w4-w7: Not used (MBZ)
+ */
+#define OPTEE_FFA_SET_DEVICE_OWNER	OPTEE_FFA_BLOCKING_CALL(10)
+
+/*
  * Call with struct optee_msg_arg as argument in the supplied shared memory
  * with a zero internal offset and normal cached memory attributes.
  * Register usage:
