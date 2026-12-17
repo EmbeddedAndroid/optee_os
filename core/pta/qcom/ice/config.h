@@ -9,7 +9,9 @@
 #include <platform_config.h>
 #include <stdint.h>
 
+#ifndef ICE_MAX_KEY_IDX
 #define ICE_MAX_KEY_IDX				32
+#endif
 #define ICE_CRYPTOCFG_DATA_REGS			16
 
 /* Key sizes in bytes */
