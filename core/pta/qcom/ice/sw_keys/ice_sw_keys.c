@@ -81,9 +81,9 @@ static bool ice_key_is_all_zeros(const uint8_t *key, size_t key_len)
  * @fill_word: Value written to the remaining registers of the region
  *
  * Writes @key into consecutive CRYPTOCFG_r_n registers starting at
- * @reg_start. Each 4-byte group is packed little-endian so the key bytes
- * appear in natural order in the register file (key byte 0 in the register
- * LSB). Remaining registers up to ICE_KEY_REG_SIZE are filled with
+ * @reg_start. Linux passes the key as big-endian 32-bit words, the format
+ * of the QTEE call, and each word goes to its register as such. Remaining
+ * registers up to ICE_KEY_REG_SIZE are filled with
  * @fill_word.
  */
 static void ice_write_key_to_regs(vaddr_t base, uint32_t index,
@@ -99,7 +99,7 @@ static void ice_write_key_to_regs(vaddr_t base, uint32_t index,
 	for (i = 0; i < num_words && i < max_words; i++)
 		io_write32_off(base,
 			       ICE_CRYPTOCFG_r_n_OFF(index, reg_start + i),
-			       get_unaligned_le32(&key[i * 4]));
+			       get_unaligned_be32(&key[i * 4]));
 
 	for (; i < max_words; i++)
 		io_write32_off(base,
