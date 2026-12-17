@@ -31,3 +31,4 @@ CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 endif
 
 CFG_QCOM_ICE_PTA ?= y
+CFG_QCOM_CRYPTO_BAM_INIT ?= y

@@ -26,6 +26,10 @@
 #define ICE_LUT_KEYS_SIZE		UL(0x00003000)
 #define ICE_MAX_KEY_IDX			64
 
+/* Crypto engine BAM (CRYPTO0) */
+#define CRYPTO_BAM_BASE			UL(0x01dc4000)
+#define CRYPTO_BAM_SIZE			UL(0x00001000)
+
 #include "cdsp_mem_res.h"
 #include "hpass_mem_res.h"
 
