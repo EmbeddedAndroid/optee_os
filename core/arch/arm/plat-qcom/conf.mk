@@ -88,3 +88,10 @@ ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Override any arch/target defaults when PAS auth is enabled.
 CFG_PAS_TA_HEAP_SIZE := (1024 * 1024)
 endif
+
+# CFG_QCOM_DEVICE_OWNER: only the FF-A endpoint that owns the devices may
+# open the device services (PAS, camsec, device permissions). The owner is
+# CFG_QCOM_DEVICE_OWNER_ENDPOINT until the hypervisor (endpoint 0) names
+# another with OPTEE_FFA_SET_DEVICE_OWNER.
+CFG_QCOM_DEVICE_OWNER ?= n
+CFG_QCOM_DEVICE_OWNER_ENDPOINT ?= 0
