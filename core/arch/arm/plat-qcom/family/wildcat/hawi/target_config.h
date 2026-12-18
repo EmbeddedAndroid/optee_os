@@ -54,6 +54,10 @@
 #define LPASS_HOST_LINK_BASE		UL(0x0ef01000)
 #define LPASS_HOST_LINK_SIZE		UL(0x00001000)
 
+/* Iris video codec, up to the end of its TZ wrapper */
+#define IRIS_BASE			UL(0x02000000)
+#define IRIS_SIZE			UL(0x00100000)
+
 /* Turing (CDSP) subsystem window, up to the QDSP6SS clock controller */
 #define TURING_BASE			UL(0x24000000)
 #define TURING_SIZE			UL(0x02400000)
