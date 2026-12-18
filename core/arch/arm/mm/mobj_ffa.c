@@ -755,6 +755,30 @@ out:
 	return res;
 }
 
+#if defined(CFG_CORE_SEL1_SPMC)
+/*
+ * Without NS virtualization all endpoints share one list of cookies: only
+ * the endpoint that shared or lent the memory may use it. Called with
+ * shm_lock held, in the thread of a normal world call.
+ */
+static bool caller_may_use(uint64_t cookie)
+{
+	struct mobj_ffa *mf = NULL;
+
+	if (IS_ENABLED(CFG_NS_VIRTUALIZATION))
+		return true;
+	mf = find_in_list(&shm_head, cmp_cookie, cookie);
+	if (!mf)
+		mf = find_in_list(&shm_inactive_head, cmp_cookie, cookie);
+	return !mf || mf->trans.sender_id == thread_spmc_get_ns_caller();
+}
+#else
+static bool caller_may_use(uint64_t cookie __unused)
+{
+	return true;
+}
+#endif
+
 struct mobj *mobj_ffa_get_by_cookie(uint64_t cookie,
 				    unsigned int internal_offs)
 {
@@ -766,6 +790,12 @@ struct mobj *mobj_ffa_get_by_cookie(uint64_t cookie,
 	if (internal_offs >= SMALL_PAGE_SIZE)
 		return NULL;
 	exceptions = cpu_spin_lock_xsave(&shm_lock);
+	if (!caller_may_use(cookie)) {
+		cpu_spin_unlock_xrestore(&shm_lock, exceptions);
+		DMSG("cookie %#"PRIx64" is not shared by endpoint %#"PRIx16,
+		     cookie, thread_spmc_get_ns_caller());
+		return NULL;
+	}
 	mf = find_in_list(&shm_head, cmp_cookie, cookie);
 	if (mf) {
 		if (is_mobj_ffa_shm(&mf->mobj))
@@ -1184,6 +1214,10 @@ TEE_Result mobj_ffa_assign_protmem(uint64_t cookie, enum mobj_use_case use_case)
 	uint32_t exceptions = 0;
 
 	exceptions = cpu_spin_lock_xsave(&shm_lock);
+	if (!caller_may_use(cookie)) {
+		res = TEE_ERROR_ITEM_NOT_FOUND;
+		goto out;
+	}
 	mf = find_in_list(&shm_inactive_head, cmp_cookie, cookie);
 	if (mf) {
 		if (!is_mobj_ffa_prm(&mf->mobj)) {
