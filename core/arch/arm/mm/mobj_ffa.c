@@ -597,6 +597,34 @@ out:
 	return res;
 }
 
+TEE_Result mobj_ffa_sel1_spmc_release_sender(uint16_t sender_id)
+{
+	TEE_Result res = TEE_SUCCESS;
+	struct mobj_ffa *mf = NULL;
+	uint32_t exceptions = 0;
+
+	exceptions = cpu_spin_lock_xsave(&shm_lock);
+	SLIST_FOREACH(mf, &shm_head, link) {
+		if (mf->trans.sender_id == sender_id) {
+			DMSG("cookie %#"PRIx64" of %#"PRIx16" still active",
+			     mf->cookie, sender_id);
+			res = TEE_ERROR_BUSY;
+		}
+	}
+	SLIST_FOREACH(mf, &shm_inactive_head, link) {
+		if (mf->trans.sender_id != sender_id ||
+		    !mf->registered_by_cookie)
+			continue;
+		assert(mf->inactive_refs);
+		mf->inactive_refs--;
+		mf->registered_by_cookie = false;
+		DMSG("cookie %#"PRIx64" of %#"PRIx16" released",
+		     mf->cookie, sender_id);
+	}
+	cpu_spin_unlock_xrestore(&shm_lock, exceptions);
+	return res;
+}
+
 TEE_Result mobj_ffa_sel1_spmc_get_ranges(uint64_t cookie, size_t first,
 					 struct ffa_address_range *ranges,
 					 size_t *count, size_t *total,

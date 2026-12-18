@@ -1059,6 +1059,22 @@ static void handle_framework_direct_request(struct thread_smc_1_2_regs *args)
 			else
 				w3 = FFA_INVALID_PARAMETERS;
 		}
+		/*
+		 * Only the hypervisor sends as endpoint 0: it pins the
+		 * source of a VM's direct requests to the VM's own id.
+		 */
+		else if (IS_ENABLED(CFG_CORE_SEL1_SPMC) &&
+			 !get_sender_id(args->a1)) {
+			w0 = direct_resp_fid;
+			w1 = swap_src_dst(args->a1);
+			w2 = FFA_MSG_FLAG_FRAMEWORK | FFA_MSG_RESP_VM_DESTROYED;
+			if (!args->a5 || args->a5 >= FFA_SWD_ID_MIN)
+				w3 = FFA_INVALID_PARAMETERS;
+			else if (mobj_ffa_sel1_spmc_release_sender(args->a5))
+				w3 = FFA_RETRY;
+			else
+				w3 = FFA_OK;
+		}
 		break;
 	case FFA_MSG_VERSION_REQ:
 		w0 = direct_resp_fid;
@@ -2956,6 +2972,8 @@ static struct spmc_lsp_desc optee_core_lsp __nex_data = {
 		      FFA_PART_PROP_DIRECT_REQ_SEND |
 #ifdef CFG_NS_VIRTUALIZATION
 		      FFA_PART_PROP_NOTIF_CREATED |
+		      FFA_PART_PROP_NOTIF_DESTROYED |
+#elif defined(CFG_CORE_SEL1_SPMC)
 		      FFA_PART_PROP_NOTIF_DESTROYED |
 #endif
 		      FFA_PART_PROP_AARCH64_STATE |

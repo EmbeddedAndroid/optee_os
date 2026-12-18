@@ -282,10 +282,26 @@ TEE_Result mobj_ffa_sel1_spmc_get_ranges(uint64_t cookie, size_t first,
 					 size_t *count, size_t *total,
 					 unsigned int *page_count,
 					 struct mobj_ffa_trans *trans);
+
+/*
+ * mobj_ffa_sel1_spmc_release_sender() - Drop the by-cookie registrations of
+ * the memory an endpoint shared, once the hypervisor reports it destroyed,
+ * so the hypervisor can reclaim that memory
+ * @sender_id:	The destroyed endpoint
+ * Returns TEE_ERROR_BUSY if some of it is still in use; the rest is
+ * released anyway
+ */
+TEE_Result mobj_ffa_sel1_spmc_release_sender(uint16_t sender_id);
 #else
 struct mobj_ffa *mobj_ffa_spmc_new(uint64_t cookie, unsigned int num_pages,
 				   enum mobj_use_case use_case);
 void mobj_ffa_spmc_delete(struct mobj_ffa *mobj);
+
+static inline TEE_Result
+mobj_ffa_sel1_spmc_release_sender(uint16_t sender_id __unused)
+{
+	return TEE_ERROR_NOT_SUPPORTED;
+}
 #endif
 
 uint64_t mobj_ffa_get_cookie(struct mobj_ffa *mobj);
