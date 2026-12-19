@@ -585,19 +585,19 @@ static TEE_Result protmem_clear_init(void)
 preinit_late(protmem_clear_init);
 
 /*
- * Drop the lines of the non-secure alias: a coherent device on a
+ * Maintain the lines of the non-secure alias: a coherent device on a
  * non-secure stream, or the normal world before the lend, may have left
  * some, and a dirty one written back after the clear would bring the
  * protected data back.
  */
-static void protmem_inval_ns(paddr_t pa, size_t n)
+static void protmem_maint_ns(paddr_t pa, size_t n, enum cache_op op)
 {
 	vaddr_t va = protmem_clear_ns_va;
 
 	if (core_mmu_map_contiguous_pages(va, pa, n / SMALL_PAGE_SIZE,
 					  MEM_AREA_RAM_NSEC))
 		panic();
-	if (cache_op_inner(DCACHE_AREA_INVALIDATE, (void *)va, n))
+	if (cache_op_inner(op, (void *)va, n))
 		panic();
 	core_mmu_unmap_pages(va, n / SMALL_PAGE_SIZE);
 }
@@ -613,7 +613,8 @@ void protmem_clear_range(paddr_t pa, paddr_size_t sz)
 	exceptions = cpu_spin_lock_xsave(&protmem_clear_lock);
 	while (sz) {
 		n = MIN(sz, CORE_MMU_PGDIR_SIZE);
-		protmem_inval_ns(pa, n);
+		/* Dirty lines reach memory before the zeros, not after */
+		protmem_maint_ns(pa, n, DCACHE_AREA_CLEAN_INV);
 		/*
 		 * Secure attributes as in the TA mapping of protected
 		 * memory, so the maintenance reaches the TA's cache lines.
@@ -626,7 +627,7 @@ void protmem_clear_range(paddr_t pa, paddr_size_t sz)
 			panic();
 		core_mmu_unmap_pages(va, n / SMALL_PAGE_SIZE);
 		/* Lines a speculative access filled meanwhile */
-		protmem_inval_ns(pa, n);
+		protmem_maint_ns(pa, n, DCACHE_AREA_INVALIDATE);
 		pa += n;
 		sz -= n;
 	}
