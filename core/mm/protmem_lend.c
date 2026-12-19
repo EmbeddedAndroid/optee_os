@@ -49,9 +49,22 @@ static struct lent_range *find_inside(paddr_t pa, size_t size)
 TEE_Result protmem_lend_add(enum mobj_use_case use_case, paddr_t pa,
 			    size_t size)
 {
-	uint32_t exc = cpu_spin_lock_xsave(&lock);
+	uint32_t exc = 0;
 	size_t i = 0;
 
+	if (!size || pa + size < pa)
+		return TEE_ERROR_BAD_PARAMETERS;
+	exc = cpu_spin_lock_xsave(&lock);
+	/* A page lent twice would be cleared and given back with the first */
+	for (i = 0; i < ARRAY_SIZE(ranges); i++) {
+		if (ranges[i].size && pa < ranges[i].pa + ranges[i].size &&
+		    ranges[i].pa < pa + size) {
+			cpu_spin_unlock_xrestore(&lock, exc);
+			EMSG("protmem: %#"PRIxPA" + %#zx overlaps a lent range",
+			     pa, size);
+			return TEE_ERROR_BAD_STATE;
+		}
+	}
 	for (i = 0; i < ARRAY_SIZE(ranges); i++) {
 		if (!ranges[i].size) {
 			ranges[i] = (struct lent_range){

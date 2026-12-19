@@ -453,7 +453,11 @@ TEE_Result qcom_smmu_verify(struct qcom_smmu_stream *s)
 			s->dead = true;
 	}
 	if (io_read32(smmu->gr1 + GR1_CBAR(s->cb)) != s->vmid ||
-	    io_read32(cb_va(smmu, s->cb) + CB_SCTLR) != BANK_SCTLR)
+	    io_read32(smmu->gr1 + GR1_CBA2R(s->cb)) !=
+	    (CBA2R_VA64 | SHIFT_U32(s->vmid, CBA2R_VMID16_SHIFT)) ||
+	    io_read32(cb_va(smmu, s->cb) + CB_SCTLR) != BANK_SCTLR ||
+	    io_read64(cb_va(smmu, s->cb) + CB_TTBR0) != s->l1_pa ||
+	    io_read32(cb_va(smmu, s->cb) + CB_TCR) != S2_VTCR)
 		s->dead = true;
 	if (s->dead) {
 		EMSG("qcom-smmu: CB %u: its entries changed, stream refused",

@@ -238,6 +238,15 @@ static void run(void)
 	CHECK(!protmem_lend_add(MOBJ_USE_CASE_SEC_VIDEO_RECORD, record,
 				4 * SMALL_PAGE_SIZE));
 	protmem_lend_commit(record, 4 * SMALL_PAGE_SIZE);
+	/* A page is lent once */
+	CHECK(protmem_lend_add(MOBJ_USE_CASE_SEC_VIDEO_PLAY,
+			       play + 15 * SMALL_PAGE_SIZE,
+			       2 * SMALL_PAGE_SIZE) == TEE_ERROR_BAD_STATE);
+	CHECK(protmem_lend_add(MOBJ_USE_CASE_SEC_VIDEO_RECORD,
+			       record - SMALL_PAGE_SIZE,
+			       2 * SMALL_PAGE_SIZE) == TEE_ERROR_BAD_STATE);
+	CHECK(protmem_lend_add(MOBJ_USE_CASE_SEC_VIDEO_PLAY, play, 0) ==
+	      TEE_ERROR_BAD_PARAMETERS);
 
 	/* Identity */
 	CHECK(get("/nope", &h, &perm) == TEE_ERROR_ITEM_NOT_FOUND);
