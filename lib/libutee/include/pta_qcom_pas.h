@@ -65,6 +65,9 @@
 /*
  * PAS image initialization.
  *
+ * Returns TEE_ERROR_BAD_STATE from PTA_QCOM_PAS_AUTH_AND_RESET until
+ * PTA_QCOM_PAS_SHUTDOWN, as does PTA_QCOM_PAS_MEM_SETUP.
+ *
  * [in]  params[0].value.a:	Unique 32bit remote processor identifier
  * [in]  params[1].memref:	Loadable firmware metadata
  */
@@ -101,6 +104,9 @@
 
 /*
  * PAS co-processor set suspend/resume state.
+ *
+ * Returns TEE_ERROR_BAD_STATE unless PTA_QCOM_PAS_AUTH_AND_RESET started the
+ * co-processor and PTA_QCOM_PAS_SHUTDOWN has not stopped it since.
  *
  * [in]  params[0].value.a:	Unique 32bit remote processor identifier
  * [in]  params[0].value.b:	Co-processor state identifier
