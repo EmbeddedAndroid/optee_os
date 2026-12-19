@@ -10,6 +10,7 @@
 #include <util.h>
 
 #include "cdsp.h"
+#include "eva.h"
 #include "iris.h"
 #include "lpass.h"
 #include "pas_subsys.h"
@@ -107,6 +108,16 @@ static struct qcom_pas_subsys maili_subsystems[] = {
 			.map_type = MEM_AREA_IO_NSEC,
 		},
 		.ops = &maili_iris_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_EVA,
+			.base.pa = EVA_BASE,
+			.size = EVA_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+		},
+		.ops = &maili_eva_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };

@@ -58,6 +58,10 @@
 #define IRIS_BASE			UL(0x02000000)
 #define IRIS_SIZE			UL(0x00100000)
 
+/* EVA (CVP) core, up to the end of its TZ wrapper */
+#define EVA_BASE			UL(0x02400000)
+#define EVA_SIZE			UL(0x00100000)
+
 /* Turing (CDSP) subsystem window, up to the QDSP6SS clock controller */
 #define TURING_BASE			UL(0x24000000)
 #define TURING_SIZE			UL(0x02400000)
