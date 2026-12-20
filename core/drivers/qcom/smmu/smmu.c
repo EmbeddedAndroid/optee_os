@@ -20,6 +20,7 @@
 
 #define GR0_SCR0			0x0
 #define  SCR0_CLIENTPD			BIT32(0)
+#define  SCR0_VMID16EN			BIT32(31)
 #define GR0_IDR0			0x20
 #define  IDR0_EXIDS			BIT32(8)
 #define  IDR0_NUMSMRG			GENMASK_32(7, 0)
@@ -432,6 +433,7 @@ TEE_Result qcom_smmu_verify(struct qcom_smmu_stream *s)
 	TEE_Result res = TEE_SUCCESS;
 	unsigned int n = 0;
 	uint32_t exc = 0;
+	uint32_t cba2r = 0;
 	uint32_t v = 0;
 
 	exc = cpu_spin_lock_xsave(&smmu->lock);
@@ -452,9 +454,12 @@ TEE_Result qcom_smmu_verify(struct qcom_smmu_stream *s)
 		    SHIFT_U32(S2CR_TYPE_TRANS, S2CR_TYPE_SHIFT) + s->cb)
 			s->dead = true;
 	}
+	/* CBA2R.VMID16 reads as zero while sCR0.VMID16EN is clear */
+	cba2r = CBA2R_VA64;
+	if (v & SCR0_VMID16EN)
+		cba2r |= SHIFT_U32(s->vmid, CBA2R_VMID16_SHIFT);
 	if (io_read32(smmu->gr1 + GR1_CBAR(s->cb)) != s->vmid ||
-	    io_read32(smmu->gr1 + GR1_CBA2R(s->cb)) !=
-	    (CBA2R_VA64 | SHIFT_U32(s->vmid, CBA2R_VMID16_SHIFT)) ||
+	    io_read32(smmu->gr1 + GR1_CBA2R(s->cb)) != cba2r ||
 	    io_read32(cb_va(smmu, s->cb) + CB_SCTLR) != BANK_SCTLR ||
 	    io_read64(cb_va(smmu, s->cb) + CB_TTBR0) != s->l1_pa ||
 	    io_read32(cb_va(smmu, s->cb) + CB_TCR) != S2_VTCR)
