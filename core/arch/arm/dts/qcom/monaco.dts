@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *
+ * Monaco as seen by OP-TEE: only what OP-TEE uses is described.
+ */
+
+/dts-v1/;
+
+/ {
+	compatible = "qcom,qcs8300";
+	model = "Qualcomm Technologies, Inc. Monaco";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	/*
+	 * The apps SMMU and the video codec's secure streams: node paths,
+	 * "iommus" and "iommu-protected" are the same as in the kernel's
+	 * monaco.dtsi, the normal world names a device by the path of its
+	 * node.
+	 */
+	soc@0 {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges = <0 0 0 0 0x10 0>;
+
+		video-codec@aa00000 {
+			compatible = "qcom,qcs8300-iris";
+			reg = <0x0 0x0aa00000 0x0 0xf0000>;
+			status = "disabled";
+
+			secure-bitstream {
+				iommus = <&apps_smmu 0x0881 0x0404>;
+				iommu-protected;
+			};
+
+			secure-non-pixel {
+				iommus = <&apps_smmu 0x0884 0x0400>;
+				iommu-protected;
+			};
+
+			secure-pixel {
+				iommus = <&apps_smmu 0x0883 0x0400>;
+				iommu-protected;
+			};
+		};
+
+		apps_smmu: iommu@15000000 {
+			compatible = "qcom,qcs8300-smmu-500", "qcom,smmu-500", "arm,mmu-500";
+			reg = <0x0 0x15000000 0x0 0x100000>;
+			#iommu-cells = <2>;
+		};
+	};
+};
