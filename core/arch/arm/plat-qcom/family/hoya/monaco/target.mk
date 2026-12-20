@@ -3,6 +3,9 @@ $(call force,CFG_QCOM_RAMBLUR_PIMEM_V3,y)
 # Equal to RAMBLUR_PIMEM_VAULT_TA_SIZE: TA RAM is the RAMBLUR TA window
 CFG_TA_RAM_VA_SIZE ?= 0x1a00000
 
+$(call force,CFG_EMBED_DTB,y)
+CFG_EMBED_DTB_SOURCE_FILE ?= qcom/monaco.dts
+
 CFG_DRIVERS_CLK ?= y
 CFG_DRIVERS_QCOM_CLK ?= y
 
