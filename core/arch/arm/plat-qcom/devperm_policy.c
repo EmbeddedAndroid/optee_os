@@ -29,8 +29,11 @@ const struct plat_devperm_policy *plat_devperm_policy(size_t *count)
 	*count = ARRAY_SIZE(policy);
 	return policy;
 }
-#elif defined(PLATFORM_FLAVOR_lemans)
-/* The codec decodes into protected frames and encodes from them */
+#elif defined(PLATFORM_FLAVOR_lemans) || defined(PLATFORM_FLAVOR_monaco)
+/*
+ * The codec decodes into protected frames and encodes from them; Monaco has
+ * the same codec and streams.
+ */
 static const struct plat_devperm_policy policy[] = {
 	{ "/soc@0/video-codec@aa00000/secure-bitstream", RW, PLAY | RECORD },
 	{ "/soc@0/video-codec@aa00000/secure-non-pixel", RW, PLAY | RECORD },

@@ -9,6 +9,12 @@ CFG_EMBED_DTB_SOURCE_FILE ?= qcom/monaco.dts
 CFG_DRIVERS_CLK ?= y
 CFG_DRIVERS_QCOM_CLK ?= y
 
+# The video codec's secure streams, parked at boot and mapped per buffer
+# through the device permissions PTA
+ifeq ($(CFG_CORE_DYN_PROTMEM),y)
+CFG_QCOM_SMMU_DEVPERM ?= y
+endif
+
 CFG_QCOM_PAS_PTA ?= y
 
 ifeq ($(CFG_QCOM_PAS_PTA),y)
